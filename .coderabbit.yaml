@@ -1,0 +1,15 @@
+language: en-US
+reviews:
+  profile: assertive
+  path_instructions:
+    - path: "**/*.md"
+      instructions: |
+        Report only factual errors: wrong commands, paths, options, or false statements.
+        Do not ask for additional documentation and do not give style advice.
+    - path: "src/**/*.ts"
+      instructions: |
+        Review strictly. The game stays on for hours at an event booth:
+        no memory leaks, no listeners or timers left unremoved.
+        The game loop must be deterministic for identical input.
+        Every value read from localStorage or received from BroadcastChannel
+        must be validated before use.
