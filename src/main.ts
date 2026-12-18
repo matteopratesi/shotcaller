@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { MAP_HEIGHT, MAP_WIDTH, PLAYER_SIZE, createState, step } from './game';
+import { createState, step } from './game';
 import { createKeyboardInput } from './input/keyboard';
+import { render } from './render';
 
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
@@ -23,23 +24,6 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
-function render(): void {
-  const c = ctx;
-  const w = canvas.width;
-  const h = canvas.height;
-  c.fillStyle = '#0b0d12';
-  c.fillRect(0, 0, w, h);
-  // Fit the whole map into the window, keeping its aspect ratio.
-  const scale = Math.min(w / MAP_WIDTH, h / MAP_HEIGHT);
-  const ox = (w - MAP_WIDTH * scale) / 2;
-  const oy = (h - MAP_HEIGHT * scale) / 2;
-  c.fillStyle = '#141824';
-  c.fillRect(ox, oy, MAP_WIDTH * scale, MAP_HEIGHT * scale);
-  c.fillStyle = '#ffd34d';
-  const size = PLAYER_SIZE * scale;
-  c.fillRect(ox + state.x * scale - size / 2, oy + state.y * scale - size / 2, size, size);
-}
-
 let last = performance.now();
 let accumulator = 0;
 let frameId = 0;
@@ -53,7 +37,7 @@ function frame(now: number): void {
     state = step(state, keyboard.read(), STEP_SECONDS);
     accumulator -= STEP_SECONDS;
   }
-  render();
+  render(ctx, state, canvas.width, canvas.height);
   frameId = requestAnimationFrame(frame);
 }
 frameId = requestAnimationFrame(frame);
