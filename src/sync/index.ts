@@ -2,7 +2,7 @@
 export { createCoachLink, type CoachLink } from './coachLink';
 export { createCoachTracker, TRAIL_SECONDS, type CoachTracker, type CoachView } from './coachTracker';
 export { createPlayerLink, type PlayerLink } from './playerLink';
-export { parseMessage, SILENCE_TIMEOUT_MS, type SyncMessage } from './protocol';
+export { parseMessage, PROTOCOL_VERSION, SILENCE_TIMEOUT_MS, type SyncMessage } from './protocol';
 export { createBroadcastTransport, type Transport } from './transport';
 
 /** Random identifier for this window; not used for anything but telling windows apart. */
