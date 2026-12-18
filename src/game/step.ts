@@ -17,6 +17,9 @@ import { ROUND_MAP } from './maps';
 import { coresTaken, createState, startRound } from './state';
 import type { Drone, GameState, InputState } from './types';
 
+/** Longest single move of the player; below the thinnest wall (30 units). */
+const MAX_SUBSTEP = 16;
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
@@ -35,16 +38,32 @@ function movePlayer(x: number, y: number, input: InputState, dt: number): { x: n
   }
   const half = PLAYER_SIZE / 2;
 
-  let nx = clamp(x + dx * PLAYER_SPEED * dt, half, ROUND_MAP.width - half);
-  for (const wall of ROUND_MAP.walls) {
-    if (!squareOverlapsRect(nx, y, PLAYER_SIZE, wall)) continue;
-    nx = dx > 0 ? wall.x - half : wall.x + wall.w + half;
+  // Each axis is travelled in sub-steps shorter than the thinnest wall, so a
+  // large dt can never jump over a wall. Distance beyond the map size cannot
+  // change the result, so it is capped to keep the loop bounded.
+  const stepsFor = (distance: number, extent: number): number =>
+    Math.ceil(Math.min(Math.abs(distance), extent) / MAX_SUBSTEP);
+
+  let nx = x;
+  const xSteps = stepsFor(dx * PLAYER_SPEED * dt, ROUND_MAP.width);
+  for (let i = 0; i < xSteps; i++) {
+    const length = Math.min(Math.abs(dx * PLAYER_SPEED * dt), ROUND_MAP.width) / xSteps;
+    nx = clamp(nx + Math.sign(dx) * length, half, ROUND_MAP.width - half);
+    for (const wall of ROUND_MAP.walls) {
+      if (!squareOverlapsRect(nx, y, PLAYER_SIZE, wall)) continue;
+      nx = dx > 0 ? wall.x - half : wall.x + wall.w + half;
+    }
   }
 
-  let ny = clamp(y + dy * PLAYER_SPEED * dt, half, ROUND_MAP.height - half);
-  for (const wall of ROUND_MAP.walls) {
-    if (!squareOverlapsRect(nx, ny, PLAYER_SIZE, wall)) continue;
-    ny = dy > 0 ? wall.y - half : wall.y + wall.h + half;
+  let ny = y;
+  const ySteps = stepsFor(dy * PLAYER_SPEED * dt, ROUND_MAP.height);
+  for (let i = 0; i < ySteps; i++) {
+    const length = Math.min(Math.abs(dy * PLAYER_SPEED * dt), ROUND_MAP.height) / ySteps;
+    ny = clamp(ny + Math.sign(dy) * length, half, ROUND_MAP.height - half);
+    for (const wall of ROUND_MAP.walls) {
+      if (!squareOverlapsRect(nx, ny, PLAYER_SIZE, wall)) continue;
+      ny = dy > 0 ? wall.y - half : wall.y + wall.h + half;
+    }
   }
   return { x: nx, y: ny };
 }

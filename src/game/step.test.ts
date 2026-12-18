@@ -167,6 +167,23 @@ describe('movement and walls', () => {
   });
 });
 
+describe('walls with large time steps', () => {
+  it('never crosses a wall, whatever dt is', () => {
+    const start = calm({ x: 284, y: 80 });
+    for (const dt of [0.1, 0.5, 1, 5, 100, 1e9]) {
+      const s = step(start, press({ right: true }), dt);
+      expect(s.x).toBe(300 - half);
+      expect(s.y).toBe(80);
+    }
+  });
+
+  it('still slides along a wall with a large dt', () => {
+    const s = step(calm({ x: 284, y: 80 }), press({ right: true, down: true }), 1);
+    expect(s.x).toBe(300 - half);
+    expect(s.y).toBeGreaterThan(80);
+  });
+});
+
 describe('drones', () => {
   it('move along their path at constant speed', () => {
     let s = calm();
