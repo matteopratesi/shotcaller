@@ -1,7 +1,7 @@
 # Shotcaller
 
 A cooperative mini game for an esports booth: one player moves in a dark map and sees only a circle of light, while the coach sees the whole map in another window and guides by voice. *One sees. One moves. Talk.*
-Today there is one playable round with the circle of light around the player, a coach window that mirrors the game live through `BroadcastChannel`, and a `split` mode that shows both views in one window.
+Today there is one playable round with the circle of light around the player, a coach window that mirrors the game live through `BroadcastChannel`, a `split` mode that shows both views in one window, a `solo` mode where an automatic caller plays the coach, and a demo that plays by itself on the title screen.
 
 ## Getting started
 
@@ -15,23 +15,43 @@ After the round, press an arrow key again (or wait) to return to the title; a ke
 
 ## Roles
 
-The role is chosen by the URL: `index.html?role=player|coach|split`. Without the parameter, or with an unknown value, the page is a `player`.
+The role is chosen by the URL: `index.html?role=player|coach|split|solo`. Without the parameter, or with an unknown value, the page is a `player`.
 
 - **`player`** (default): plays the round and is the authority on the game state. It sends a snapshot of the state 30 times per second. On the title screen, the **Open coach window** button opens `?role=coach` in a popup; drag that window to the second screen, then click the player window to give it the keyboard back. If the browser blocks the popup, the page switches to `split` by itself.
 - **`coach`**: has no game state of its own and draws the last snapshot received: the whole map without darkness, the drone routes, the player's trail of the last 3 seconds, the outline of the circle of light, timer, cores and score. If no snapshot arrives for 2 seconds (for example the player window is closed) it shows "Waiting for the player window…" and resumes by itself when a player window comes back. With two player windows open, the coach follows the first one it hears and changes only if that one is silent for 2 seconds. Several coach windows can be open at once.
+- **`solo`**: one window and no coach, for a player who is alone. See [Solo mode](#solo-mode).
 - **`split`**: one window, the player view on the left and the coach view on the right, both drawn from the same local state without `BroadcastChannel`. Use it when there is only one screen, or for the judges.
 
 Arrow keys go only to the window that has the keyboard focus and are never forwarded. A player window without focus shows "Click here to play"; a coach window that receives an arrow key says that the keyboard is on the coach window.
 
 The windows must belong to the same browser (same profile): `BroadcastChannel` does not cross browsers or private windows. Keep the player window visible, because browsers pause animation in hidden tabs, which stops the game and the snapshots.
 
+## Solo mode
+
+Open `index.html?role=solo`, or press **Play solo** on the title of the player window (next to **Open coach window**). The view is the player's: the dark map with the circle of light. At the top, in big letters, an automatic caller says what to do: `LEFT`, `RIGHT`, `UP` or `DOWN` with an arrow, `WAIT` when a drone is about to cross the way, `GO` when the danger has passed. Each word stays on screen at least half a second. The caller knows only what a coach would see (the game state), and the end screen says that it was a solo game.
+
+## Demo
+
+On the title screen of the `player`, `solo` and `split` roles, after 20 seconds without any key, a bot plays a real round: the screen shows "DEMO" and "Press an arrow key to play". An arrow key stops the demo and goes back to the title; to play, release the key and press it again. When the round ends the usual end screen follows, then the title, and after another 20 seconds a new demo. A coach window shows the demo like any other game.
+
+## The bot
+
+`src/bot/` is pure and deterministic like `src/game/`: no DOM, clock or random numbers, and what it remembers between two steps is an object passed in and returned. The map becomes a grid of 10-unit cells; a cell is free when the player square, plus 3 units of margin, touches no wall. One breadth-first search from all cores still to take, over the free cells, gives the length of the path to the closest one (by path, not as the crow flies); the route descends that distance field from the player's cell, going straight when it can. It costs one pass over at most 14,400 cells and runs at most 6 times per second, or at once when the target core is taken. The caller says `WAIT` when, following its patrol, a drone gets near the stretch of route the player will cover in the next second.
+
+## Endless run
+
+`?soak=1` (roles `player` and `solo` only) plays the demo again and again, 20 times faster (more steps per frame). A box shows the games played, the average time per frame over the last 60 frames and, if the browser exposes it, the JS memory in use. Without `?soak=1` nothing changes.
+
 ## Test and build
 
 ```sh
 npm run typecheck
 npm test
+npm run soak
 npm run build
 ```
+
+`npm test` includes 5 bot games played with the pure `step`; `npm run soak` plays 200 and prints the average number of cores and the total time (it sets an environment variable, so it needs a POSIX shell).
 
 The static build is written to `dist/` (`npm run preview` serves it).
 
