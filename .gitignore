@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.npm-cache/
+test-results/
+coverage/
+.idea/workspace.xml
+.idea/shelf/
+.idea/usage.statistics.xml
