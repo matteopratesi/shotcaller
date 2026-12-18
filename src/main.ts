@@ -142,7 +142,7 @@ function frame(now: number): void {
   } else {
     render(ctx, state, w, h, { solo: role === 'solo' });
     if (role === 'solo' && state.phase === 'playing') drawCaller(ctx, wordHold.word, w, h);
-    if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
+    if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h, role === 'solo' && wordHold.word !== null);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
     coachButton?.setVisible(state.phase === 'title');
   }
