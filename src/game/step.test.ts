@@ -79,6 +79,18 @@ describe('phases', () => {
     expect(s.phase).toBe('title');
   });
 
+  it('needs a fresh press after the lock when a key was pressed during it', () => {
+    let s = step({ ...calm(), timeLeft: DT }, NO_INPUT, DT);
+    s = step(s, NO_INPUT, DT);
+    s = step(s, press({ left: true }), END_LOCK_SECONDS);
+    expect(s.phase).toBe('end');
+    s = step(s, press({ left: true }), DT);
+    expect(s.phase).toBe('end');
+    s = step(s, NO_INPUT, DT);
+    s = step(s, press({ left: true }), DT);
+    expect(s.phase).toBe('title');
+  });
+
   it('returns to the title on its own after the timeout', () => {
     let s = step({ ...calm(), timeLeft: DT }, NO_INPUT, DT);
     s = step(s, NO_INPUT, END_AUTO_RETURN_SECONDS - 1);

@@ -165,7 +165,8 @@ export function step(state: GameState, input: InputState, dt: number): GameState
       return stepPlaying(state, input, safeDt);
     case 'end': {
       const phaseTime = state.phaseTime + safeDt;
-      const released = state.released || !pressed;
+      // A release only counts once the lock is over.
+      const released = state.released || (!pressed && phaseTime >= END_LOCK_SECONDS);
       if (phaseTime >= END_AUTO_RETURN_SECONDS) return createState();
       if (pressed && released && phaseTime >= END_LOCK_SECONDS) return createState();
       return { ...state, phaseTime, released };
