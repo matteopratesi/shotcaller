@@ -13,7 +13,7 @@ import {
 import { botStep, createBotMemory, REPLANS_PER_SECOND } from './bot';
 import { advise, holdWord, EMPTY_HOLD, MIN_WORD_SECONDS, type CallWord } from './caller';
 import { ROUND_GRID, cellCenter, cellIndexAt } from './grid';
-import { findRoute, heading, stepDirection } from './route';
+import { WALL_RANGE, findRoute, heading, stepDirection } from './route';
 
 const DT = 1 / 60;
 const NONE = [false, false, false];
@@ -75,19 +75,59 @@ describe('route', () => {
     expect(checked).toBeGreaterThan(100);
   });
 
-  it('picks the core that is closest by path, not as the crow flies', () => {
+  it('picks the core that is cheapest by path, not as the crow flies', () => {
     // Core 2 (420, 500) is close in a straight line from here but behind a wall.
     const state = withPlayer(1000, 600, [false, false, false]);
     const route = findRoute(ROUND_GRID, state.x, state.y, state.cores);
-    const crow = ROUND_MAP.cores.map((c) => Math.hypot(c.x - state.x, c.y - state.y));
-    const nearestCrow = crow.indexOf(Math.min(...crow));
     expect(route).not.toBeNull();
-    // Whatever it picks, no other core may have a shorter route.
+    const startCell = route?.cells[0] ?? 0;
+    // Whatever it picks, no other core may have a cheaper route.
     for (let core = 0; core < ROUND_MAP.cores.length; core++) {
       const only = findRoute(ROUND_GRID, state.x, state.y, ROUND_MAP.cores.map((_, k) => k !== core));
-      expect(only?.cells.length ?? Infinity).toBeGreaterThanOrEqual(route?.cells.length ?? 0);
+      expect(only?.field[startCell] ?? Infinity).toBeGreaterThanOrEqual((route?.field[startCell] ?? 0) - 1e-6);
     }
-    expect(typeof nearestCrow).toBe('number');
+  });
+
+  it('runs down the middle of corridors wider than the player', () => {
+    const grid = ROUND_GRID;
+    const reach = 150;
+    let checked = 0;
+    for (const [x, y] of [
+      [80, 80],
+      [500, 745],
+      [1000, 300],
+      [700, 200],
+      [100, 560],
+    ] as const) {
+      const route = findRoute(grid, x, y, NONE);
+      expect(route).not.toBeNull();
+      const cells = route?.cells ?? [];
+      cells.forEach((cell, i) => {
+        // Only well inside straight stretches (6 cells either side), where "across" is well defined.
+        const back = cells[i - 6];
+        const forward = cells[i + 6];
+        if (back === undefined || forward === undefined) return;
+        const horizontal = forward - cell === 6 && cell - back === 6;
+        const vertical = forward - cell === 6 * grid.cols && cell - back === 6 * grid.cols;
+        if (!horizontal && !vertical) return;
+        const across = horizontal ? grid.cols : 1;
+        // The best clearance anywhere on the line across the corridor, up to `reach`.
+        let best = 0;
+        for (const sign of [1, -1]) {
+          for (let k = 0; k * grid.cellSize <= reach; k++) {
+            const c = cell + sign * k * across;
+            if (c < 0 || c >= grid.free.length || grid.free[c] !== 1) break;
+            best = Math.max(best, grid.wallDistance[c] ?? 0);
+          }
+        }
+        const mine = grid.wallDistance[cell] ?? 0;
+        if (best > PLAYER_SIZE) {
+          checked++;
+          expect(mine).toBeGreaterThanOrEqual(Math.min(best, WALL_RANGE) * 0.8);
+        }
+      });
+    }
+    expect(checked).toBeGreaterThan(50);
   });
 
   it('skips cores already taken and gives no route when all are taken', () => {

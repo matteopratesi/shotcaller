@@ -22,6 +22,70 @@ export interface Grid {
   readonly free: Uint8Array;
   /** Index of the core a player standing in the cell touches, or -1. */
   readonly coreAt: Int8Array;
+  /** Distance in world units from a cell to the closest blocked cell or map edge; 0 for blocked cells. */
+  readonly wallDistance: Float32Array;
+}
+
+const FAR = 1e12;
+
+/** Exact squared distance transform of one line (Felzenszwalb and Huttenlocher). */
+function transform1d(f: Float64Array, n: number, out: Float64Array): void {
+  const v = new Int32Array(n);
+  const z = new Float64Array(n + 1);
+  let k = 0;
+  v[0] = 0;
+  z[0] = -Infinity;
+  z[1] = Infinity;
+  for (let q = 1; q < n; q++) {
+    let s = 0;
+    for (;;) {
+      const p = v[k] ?? 0;
+      s = ((f[q] ?? 0) + q * q - ((f[p] ?? 0) + p * p)) / (2 * q - 2 * p);
+      if (s <= (z[k] ?? 0)) k--;
+      else break;
+    }
+    k++;
+    v[k] = q;
+    z[k] = s;
+    z[k + 1] = Infinity;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while ((z[k + 1] ?? Infinity) < q) k++;
+    const p = v[k] ?? 0;
+    out[q] = (q - p) * (q - p) + (f[p] ?? 0);
+  }
+}
+
+/** Distance of every cell to the closest blocked cell (the map edge counts as blocked), computed once. */
+function computeWallDistance(free: Uint8Array, cols: number, rows: number, cellSize: number): Float32Array {
+  const w = cols + 2;
+  const h = rows + 2;
+  const grid = new Float64Array(w * h).fill(0);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      if (free[row * cols + col] === 1) grid[(row + 1) * w + col + 1] = FAR;
+    }
+  }
+  const line = new Float64Array(Math.max(w, h));
+  const out = new Float64Array(Math.max(w, h));
+  for (let col = 0; col < w; col++) {
+    for (let row = 0; row < h; row++) line[row] = grid[row * w + col] ?? 0;
+    transform1d(line, h, out);
+    for (let row = 0; row < h; row++) grid[row * w + col] = out[row] ?? 0;
+  }
+  for (let row = 0; row < h; row++) {
+    for (let col = 0; col < w; col++) line[col] = grid[row * w + col] ?? 0;
+    transform1d(line, w, out);
+    for (let col = 0; col < w; col++) grid[row * w + col] = out[col] ?? 0;
+  }
+  const result = new Float32Array(cols * rows);
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      result[row * cols + col] = Math.sqrt(grid[(row + 1) * w + col + 1] ?? 0) * cellSize;
+    }
+  }
+  return result;
 }
 
 /** Builds the navigation grid of a map. Pure and deterministic. */
@@ -47,7 +111,7 @@ export function buildGrid(map: GameMap = ROUND_MAP, cellSize: number = CELL_SIZE
       });
     }
   }
-  return { cols, rows, cellSize, free, coreAt };
+  return { cols, rows, cellSize, free, coreAt, wallDistance: computeWallDistance(free, cols, rows, cellSize) };
 }
 
 /** The grid of the round map. Immutable, derived from constants only. */

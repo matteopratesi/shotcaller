@@ -12,6 +12,8 @@ export interface Route {
   readonly legs: readonly Leg[];
   /** Index of the core the route leads to. */
   readonly core: number;
+  /** Cost-to-go from every cell to the closest target core, in world units (Infinity when unreachable). */
+  readonly field: Float64Array;
 }
 
 export interface Heading {
@@ -40,10 +42,66 @@ function neighbor(grid: Grid, cell: number, dc: number, dr: number): number {
   return row * grid.cols + col;
 }
 
+/** Cells closer than this to a wall cost more; beyond it every cell costs the same. */
+export const WALL_RANGE = 100;
+/** Extra cost, as a multiple of a plain step, of a cell right against a wall. */
+export const WALL_WEIGHT = 6;
+
+/** Cost of walking through one cell: 1 in the open, up to `1 + WALL_WEIGHT` against a wall. */
+export function cellCost(grid: Grid, cell: number): number {
+  const near = Math.max(0, 1 - (grid.wallDistance[cell] ?? 0) / WALL_RANGE);
+  return 1 + WALL_WEIGHT * near * near;
+}
+
+/** Binary min-heap of (cell, cost) pairs with lazy deletion. */
+class Heap {
+  private cells: number[] = [];
+  private costs: number[] = [];
+  get size(): number {
+    return this.cells.length;
+  }
+  push(cell: number, cost: number): void {
+    let i = this.cells.length;
+    this.cells.push(cell);
+    this.costs.push(cost);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if ((this.costs[parent] ?? 0) <= cost) break;
+      this.cells[i] = this.cells[parent] ?? 0;
+      this.costs[i] = this.costs[parent] ?? 0;
+      i = parent;
+    }
+    this.cells[i] = cell;
+    this.costs[i] = cost;
+  }
+  pop(): { cell: number; cost: number } {
+    const top = { cell: this.cells[0] ?? 0, cost: this.costs[0] ?? 0 };
+    const cell = this.cells.pop() ?? 0;
+    const cost = this.costs.pop() ?? 0;
+    const n = this.cells.length;
+    if (n > 0) {
+      let i = 0;
+      for (;;) {
+        let child = 2 * i + 1;
+        if (child >= n) break;
+        if (child + 1 < n && (this.costs[child + 1] ?? 0) < (this.costs[child] ?? 0)) child++;
+        if ((this.costs[child] ?? 0) >= cost) break;
+        this.cells[i] = this.cells[child] ?? 0;
+        this.costs[i] = this.costs[child] ?? 0;
+        i = child;
+      }
+      this.cells[i] = cell;
+      this.costs[i] = cost;
+    }
+    return top;
+  }
+}
+
 /**
- * Shortest route, in cells, from the player to the closest core not yet taken. One
- * breadth-first search runs from all target cells at once (cost O(cells)); the route
- * then descends the distance field, keeping straight whenever it can.
+ * Cheapest route, in cells, from the player to the closest core not yet taken. One Dijkstra
+ * search runs from all target cells at once over the whole grid (a few thousand cells); a
+ * cell costs more the closer it is to a wall, so the route runs down the middle of corridors.
+ * The resulting field is kept in the route: it tells how far any point is from the core.
  */
 export function findRoute(
   grid: Grid,
@@ -54,51 +112,55 @@ export function findRoute(
   const start = nearestFreeCell(grid, x, y);
   if (start < 0) return null;
   const total = grid.cols * grid.rows;
-  const dist = new Int32Array(total).fill(-1);
-  const queue = new Int32Array(total);
-  let head = 0;
-  let tail = 0;
+  const field = new Float64Array(total).fill(Infinity);
+  const heap = new Heap();
   for (let i = 0; i < total; i++) {
     const core = grid.coreAt[i] ?? -1;
     if (grid.free[i] === 1 && core >= 0 && taken[core] !== true) {
-      dist[i] = 0;
-      queue[tail++] = i;
+      field[i] = 0;
+      heap.push(i, 0);
     }
   }
-  while (head < tail && dist[start] === -1) {
-    const current = queue[head++] ?? 0;
-    const next = (dist[current] ?? 0) + 1;
+  while (heap.size > 0) {
+    const { cell: current, cost } = heap.pop();
+    if (cost > (field[current] ?? Infinity)) continue;
     for (const n of NEIGHBORS) {
       const cell = neighbor(grid, current, n.dc, n.dr);
-      if (cell < 0 || grid.free[cell] !== 1 || dist[cell] !== -1) continue;
-      dist[cell] = next;
-      queue[tail++] = cell;
+      if (cell < 0 || grid.free[cell] !== 1) continue;
+      // Cost of leaving `cell` towards the core.
+      const next = cost + grid.cellSize * cellCost(grid, cell);
+      if (next < (field[cell] ?? Infinity)) {
+        field[cell] = next;
+        heap.push(cell, next);
+      }
     }
   }
-  if (dist[start] === -1) return null;
+  if (!Number.isFinite(field[start])) return null;
 
   const cells = [start];
   let current = start;
   let last: Direction | null = null;
-  while ((dist[current] ?? 0) > 0) {
-    const want = (dist[current] ?? 0) - 1;
+  while ((field[current] ?? 0) > 0) {
     let chosen = -1;
     let chosenDir: Direction | null = null;
+    let chosenValue = Infinity;
     for (const n of NEIGHBORS) {
       const cell = neighbor(grid, current, n.dc, n.dr);
-      if (cell < 0 || dist[cell] !== want) continue;
-      if (chosen < 0 || n.dir === last) {
+      if (cell < 0) continue;
+      const value = field[cell] ?? Infinity;
+      // Keep straight when two neighbors are equally good.
+      if (value < chosenValue - 1e-6 || (n.dir === last && value <= chosenValue + 1e-6)) {
         chosen = cell;
         chosenDir = n.dir;
-        if (n.dir === last) break;
+        chosenValue = Math.min(value, chosenValue);
       }
     }
-    if (chosen < 0) return null;
+    if (chosen < 0 || chosenValue >= (field[current] ?? 0)) return null;
     cells.push(chosen);
     current = chosen;
     last = chosenDir;
   }
-  return { cells, legs: buildLegs(grid, cells), core: grid.coreAt[current] ?? -1 };
+  return { cells, legs: buildLegs(grid, cells), core: grid.coreAt[current] ?? -1, field };
 }
 
 /** Direction of the move between two adjacent cells. */
