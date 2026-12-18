@@ -32,6 +32,8 @@ export interface BotStep {
   readonly input: InputState;
   /** What the caller says now; null when there is nothing to say. */
   readonly advice: CallWord | null;
+  /** True when `advice` is an escape direction, to be shown at once. */
+  readonly escape: boolean;
 }
 
 export function createBotMemory(): BotMemory {
@@ -58,7 +60,7 @@ export function botStep(
   dt: number,
   grid: Grid = ROUND_GRID,
 ): BotStep {
-  if (state.phase !== 'playing') return { memory: createBotMemory(), input: NO_INPUT, advice: null };
+  if (state.phase !== 'playing') return { memory: createBotMemory(), input: NO_INPUT, advice: null, escape: false };
 
   let { route, sinceReplan, replans, caller } = memory;
   sinceReplan += dt;
@@ -82,7 +84,7 @@ export function botStep(
   if (advice !== null) caller = advice.caller;
 
   const idle = { ...memory, route, sinceReplan, replans, caller, waiting: false, waitedFor: 0 };
-  if (route === null || advice === null) return { memory: idle, input: NO_INPUT, advice: null };
+  if (route === null || advice === null) return { memory: idle, input: NO_INPUT, advice: null, escape: false };
 
   const isWait = advice.word === 'wait';
   let waitedFor = isWait ? memory.waitedFor + dt : 0;
@@ -95,5 +97,6 @@ export function botStep(
     memory: { route, sinceReplan, replans, waiting: isWait, waitedFor, suppressLeft, caller },
     input: isWait ? NO_INPUT : inputFor(advice.move),
     advice: advice.word,
+    escape: advice.escape === true,
   };
 }

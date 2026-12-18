@@ -5,6 +5,7 @@ import {
   PLAYER_SPEED,
   ROUND_MAP,
   moveDrone,
+  squareOverlapsRect,
   type GameState,
   type Vec,
 } from '../game';
@@ -16,12 +17,16 @@ import { heading, progressAt, unblockDirection, type Direction, type Route } fro
 export type CallWord = Direction | 'wait' | 'go';
 
 /** How far ahead, in seconds, the caller looks for drones. */
-export const DANGER_HORIZON_SECONDS = 1;
+export const DANGER_HORIZON_SECONDS = 2;
 const SAMPLE_SECONDS = 0.1;
 /** A drone closer than this to the player's future position counts as a danger. */
-export const DANGER_DISTANCE = DRONE_RADIUS + PLAYER_SIZE * Math.SQRT1_2 + 24;
+export const DANGER_DISTANCE = DRONE_RADIUS + PLAYER_SIZE * Math.SQRT1_2 + 39;
 /** A drone closer than this to the spot where the player would stand still makes waiting useless. */
 const STANDING_DISTANCE = DRONE_RADIUS + PLAYER_SIZE / 2 + 6;
+/** A drone that reaches the player's spot within this many seconds makes the caller call an escape. */
+export const ESCAPE_HORIZON_SECONDS = 1.2;
+/** The escape direction is the one that keeps the player furthest from the drones after walking this long. */
+const ESCAPE_WALK_SECONDS = 1;
 /** Seconds a direction stays on screen at least. */
 export const MIN_WORD_SECONDS = 0.8;
 /** Seconds `wait` and `go` stay on screen at least before something else replaces them. */
@@ -107,6 +112,8 @@ export interface Advice {
   readonly move: Direction | null;
   /** True when the player is too far from the legs and the route should be recomputed. */
   readonly offRoute: boolean;
+  /** True when the word is an escape: it must be shown at once. */
+  readonly escape?: boolean;
   readonly caller: CallerMemory;
 }
 
@@ -149,6 +156,59 @@ export function dangerAhead(
     }
   }
   return danger;
+}
+
+/** True when, following its patrol, a drone reaches the spot where the player stands within `seconds`. */
+export function standingDanger(state: GameState, seconds: number = ESCAPE_HORIZON_SECONDS): boolean {
+  for (let t = SAMPLE_SECONDS; t <= seconds + 1e-9; t += SAMPLE_SECONDS) {
+    for (let i = 0; i < state.drones.length; i++) {
+      const drone = state.drones[i];
+      if (drone === undefined) continue;
+      const future = moveDrone(drone, ROUND_MAP.dronePaths[i] ?? [], t);
+      if (Math.hypot(future.x - state.x, future.y - state.y) < STANDING_DISTANCE) return true;
+    }
+  }
+  return false;
+}
+
+const ESCAPES: readonly Direction[] = ['left', 'right', 'up', 'down'];
+
+/**
+ * Of the four directions free of walls, the one that, walking for a second, keeps the player
+ * furthest from the drones (the smallest distance over that second counts). Null when walled in.
+ */
+export function escapeDirection(state: GameState): Direction | null {
+  let best: Direction | null = null;
+  let bestScore = -Infinity;
+  const half = PLAYER_SIZE / 2;
+  for (const dir of ESCAPES) {
+    const u = unitOf(dir);
+    let x = state.x;
+    let y = state.y;
+    let free = false;
+    let score = Infinity;
+    for (let t = SAMPLE_SECONDS; t <= ESCAPE_WALK_SECONDS + 1e-9; t += SAMPLE_SECONDS) {
+      const nx = x + u.x * PLAYER_SPEED * SAMPLE_SECONDS;
+      const ny = y + u.y * PLAYER_SPEED * SAMPLE_SECONDS;
+      const inside = nx >= half && ny >= half && nx <= ROUND_MAP.width - half && ny <= ROUND_MAP.height - half;
+      if (inside && !ROUND_MAP.walls.some((wall) => squareOverlapsRect(nx, ny, PLAYER_SIZE, wall))) {
+        x = nx;
+        y = ny;
+        if (t < SAMPLE_SECONDS * 1.5) free = true;
+      }
+      for (let i = 0; i < state.drones.length; i++) {
+        const drone = state.drones[i];
+        if (drone === undefined) continue;
+        const future = moveDrone(drone, ROUND_MAP.dronePaths[i] ?? [], t);
+        score = Math.min(score, Math.hypot(future.x - x, future.y - y));
+      }
+    }
+    if (free && score > bestScore) {
+      bestScore = score;
+      best = dir;
+    }
+  }
+  return best;
 }
 
 /**
@@ -195,6 +255,19 @@ export function advise(
       measured = true;
     } else if (age > 1.5) {
       measured = true;
+    }
+  }
+  if (standingDanger(state)) {
+    // Standing still is not enough: call the way out. No minimum time, no ban on reversing.
+    const out = escapeDirection(state);
+    if (out !== null) {
+      return {
+        word: out,
+        move: out,
+        offRoute,
+        escape: true,
+        caller: { ...memory, word: null, pending: leg.dir, pendingUnblocks: false, age: 0, best: Infinity, stuck: 0, anchor: null, latency, measured: true, last: here },
+      };
     }
   }
   if (!context.suppressWait && dangerAhead(state, pathAhead(legs, legIndex, state.x, state.y), DANGER_HORIZON_SECONDS + latency - DEFAULT_LATENCY, context.waiting ? latency : 0)) {
@@ -282,14 +355,14 @@ export const EMPTY_HOLD: WordHold = { word: null, age: 0 };
 
 /**
  * What is shown: `wait` at once (it is a danger), any other word after the one on screen has
- * had its minimum time. There is no queue: the caller says its newest word at every step, so a
+ * had its minimum time. An escape (`urgent`) is shown at once, like `wait`. There is no queue: the caller says its newest word at every step, so a
  * word that has been replaced by a newer one never shows up late.
  */
-export function holdWord(hold: WordHold, said: CallWord | null, dt: number): WordHold {
+export function holdWord(hold: WordHold, said: CallWord | null, dt: number, urgent = false): WordHold {
   if (hold.word === null) return said === null ? hold : { word: said, age: 0 };
   const age = hold.age + dt;
   if (said === null || said === hold.word) return { word: hold.word, age };
-  if (said === 'wait') return { word: 'wait', age: 0 };
+  if (said === 'wait' || urgent) return { word: said, age: 0 };
   const minimum = hold.word === 'wait' || hold.word === 'go' ? MIN_STATUS_SECONDS : MIN_WORD_SECONDS;
   return age >= minimum ? { word: said, age: 0 } : { word: hold.word, age };
 }

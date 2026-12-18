@@ -220,6 +220,49 @@ function squareOverlapsAnyWall(x: number, y: number): boolean {
   return ROUND_MAP.walls.some((wall) => squareOverlapsRect(x, y, PLAYER_SIZE + 8, wall));
 }
 
+describe('early warning and escape', () => {
+  const droneAt = (x: number, y: number, target: number) => ({ x, y, target });
+  function withDrone(px: number, py: number, drone: { x: number; y: number; target: number }): GameState {
+    return { ...stateAt(px, py), drones: startRound().drones.map((_, i) => (i === 2 ? drone : { x: -500, y: -500, target: 0 })) };
+  }
+  function adviceFor(state: GameState) {
+    const route = routeFrom(state.x, state.y);
+    return advise(state, ROUND_GRID, route, { waiting: false, suppressWait: false, caller: sayingLeg(route, 0), dt: DT });
+  }
+
+  it('says wait at once for a drone that crosses the way in about 1.5 seconds', () => {
+    const advice = adviceFor(withDrone(800, 150, droneAt(480, 360, 0)));
+    expect(advice?.word).toBe('wait');
+  });
+
+  it('calls a direction to escape from a drone heading for the player, and following it avoids the hit', () => {
+    const start = withDrone(650, 70, droneAt(560, 70, 1));
+    const advice = adviceFor(start);
+    expect(advice?.escape).toBe(true);
+    expect(['left', 'right', 'up', 'down']).toContain(advice?.word);
+    let state = start;
+    let memory = createBotMemory();
+    for (let i = 0; i < 180; i++) {
+      const bot = botStep(memory, state, DT);
+      memory = bot.memory;
+      state = step(state, bot.input, DT);
+    }
+    expect(state.hits).toBe(0);
+  });
+
+  it('says nothing special for a drone far from the way', () => {
+    const advice = adviceFor(withDrone(600, 150, droneAt(1000, 500, 0)));
+    expect(advice?.word).toBe('left');
+    expect(advice?.escape).not.toBe(true);
+  });
+
+  it('shows an escape at once when it is urgent', () => {
+    let hold = holdWord(EMPTY_HOLD, 'right', DT);
+    hold = holdWord(hold, 'left', DT, true);
+    expect(hold.word).toBe('left');
+  });
+});
+
 /** Fixed seed of the imprecise player's random choices (delays and slips). */
 const SEED = 4000;
 
@@ -240,6 +283,8 @@ interface GameReport {
   readonly seconds: number;
   /** Changes of the direction the caller says, `wait` and `go` not counted. */
   readonly changes: number;
+  /** Times a drone hit the player. */
+  readonly hits: number;
 }
 
 interface PlayerStyle {
@@ -322,25 +367,28 @@ function followGame(index: number, style: PlayerStyle): GameReport {
     }
     time += DT;
   }
-  return { cores: coresTaken(state), seconds: time, changes };
+  return { cores: coresTaken(state), seconds: time, changes, hits: state.hits };
 }
 
-function summarize(style: PlayerStyle): { cores: number; perSecond: number; results: number[] } {
+function summarize(style: PlayerStyle): { cores: number; perSecond: number; hits: number; results: number[] } {
   const games = Array.from({ length: 20 }, (_, i) => followGame(i, style));
   const cores = games.reduce((a, g) => a + g.cores, 0) / games.length;
   const perSecond = games.reduce((a, g) => a + g.changes, 0) / games.reduce((a, g) => a + g.seconds, 0);
-  return { cores, perSecond, results: games.map((g) => g.cores) };
+  const hits = games.reduce((a, g) => a + g.hits, 0) / games.length;
+  return { cores, perSecond, hits, results: games.map((g) => g.cores) };
 }
 
 describe('followability', () => {
   it('a precise player who only follows the called word takes at least 2 cores a game on average', () => {
-    const { cores, perSecond, results } = summarize(PRECISE);
+    const { cores, perSecond, hits, results } = summarize(PRECISE);
+    console.log(`precise hits ${hits.toFixed(3)}`);
     console.log(`precise follower: 20 games, average cores ${cores.toFixed(2)}, word changes ${perSecond.toFixed(3)} per second [${results.join(' ')}]`);
     expect(cores).toBeGreaterThanOrEqual(2);
   });
 
   it('an imprecise player (late, overshooting, slipping) takes at least 2 cores, and the caller stays calm', () => {
-    const { cores, perSecond, results } = summarize(IMPRECISE);
+    const { cores, perSecond, hits, results } = summarize(IMPRECISE);
+    console.log(`imprecise hits ${hits.toFixed(3)}`);
     console.log(`imprecise follower: 20 games, average cores ${cores.toFixed(2)}, word changes ${perSecond.toFixed(3)} per second [${results.join(' ')}]`);
     expect(cores).toBeGreaterThanOrEqual(2);
     expect(perSecond).toBeLessThanOrEqual(0.75);
