@@ -185,6 +185,20 @@ describe('walls with large time steps', () => {
 });
 
 describe('drones', () => {
+  it('cover the full distance with a large dt', () => {
+    const s = step(startRound(), NO_INPUT, 5);
+    expect(s.drones[0]?.x).toBeCloseTo(690, 6);
+    expect(s.drones[0]?.y).toBeCloseTo(840, 6);
+  });
+
+  it('give the same result for many laps as for the remainder', () => {
+    const lap = 80 + 120 + 80 + 120;
+    const a = step(startRound(), NO_INPUT, 3.5);
+    const b = step(startRound(), NO_INPUT, 3.5 + (lap * 1000) / DRONE_SPEED);
+    expect(b.drones[0]?.x).toBeCloseTo(a.drones[0]?.x ?? NaN, 3);
+    expect(b.drones[0]?.y).toBeCloseTo(a.drones[0]?.y ?? NaN, 3);
+  });
+
   it('move along their path at constant speed', () => {
     let s = calm();
     s = { ...s, drones: startRound().drones };

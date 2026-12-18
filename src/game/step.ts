@@ -71,7 +71,21 @@ function movePlayer(x: number, y: number, input: InputState, dt: number): { x: n
 /** Moves a drone along its closed path at constant speed. */
 function moveDrone(drone: Drone, path: readonly { x: number; y: number }[], dt: number): Drone {
   let { x, y, target } = drone;
+  if (path.length === 0) return drone;
   let remaining = DRONE_SPEED * dt;
+
+  // Whole laps bring the drone back to the same spot: drop them first.
+  let lap = 0;
+  for (let i = 0; i < path.length; i++) {
+    const from = path[i];
+    const to = path[(i + 1) % path.length];
+    if (from !== undefined && to !== undefined) lap += Math.hypot(to.x - from.x, to.y - from.y);
+  }
+  if (lap <= 0) return drone;
+  remaining %= lap;
+
+  // Zero-length legs consume nothing, so a lap with positive length always
+  // finishes within one lap of legs (plus the partial leg we start on).
   for (let i = 0; i <= path.length && remaining > 0; i++) {
     const goal = path[target];
     if (goal === undefined) break;
