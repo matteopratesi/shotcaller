@@ -3,7 +3,7 @@ import { EMPTY_HOLD, botStep, createBotMemory, holdWord, type BotMemory, type Wo
 import { advanceDemo, createDemo, type Demo } from './demo';
 import { createState, step, type GameState } from './game';
 import { createKeyboardInput } from './input/keyboard';
-import { drawCaller, drawDemoOverlay, drawNotice, render, renderCoach, renderSplit } from './render';
+import { drawDemoOverlay, drawNotice, render, renderCoach, renderSolo, renderSplit } from './render';
 import { parseRole, parseSoak } from './role';
 import { SOAK_SPEED, createFrameMeter } from './soak';
 import {
@@ -140,9 +140,12 @@ function frame(now: number): void {
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
     });
   } else {
-    render(ctx, state, w, h, { solo: role === 'solo' });
-    if (role === 'solo' && state.phase === 'playing') drawCaller(ctx, wordHold.word, w, h);
-    if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h, role === 'solo' && wordHold.word !== null);
+    if (role === 'solo') {
+      renderSolo(ctx, state, w, h, window.devicePixelRatio || 1, wordHold.word, demo.active);
+    } else {
+      render(ctx, state, w, h);
+      if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
+    }
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
     coachButton?.setVisible(state.phase === 'title');
   }

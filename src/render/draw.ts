@@ -44,6 +44,8 @@ export function text(
 export interface RenderOptions {
   /** Solo game: the title and the end screen say so. */
   readonly solo?: boolean;
+  /** False leaves the timer and the cores off the map (the solo panel shows them). */
+  readonly hud?: boolean;
 }
 
 function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: boolean): void {
@@ -160,5 +162,5 @@ export function render(
   drawWorld(c, state, view);
   drawDarkness(c, state, view, w, h);
   drawPlayer(c, state, view);
-  drawHud(c, state, w, h);
+  if (options.hud !== false) drawHud(c, state, w, h);
 }

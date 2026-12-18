@@ -28,7 +28,7 @@ The windows must belong to the same browser (same profile): `BroadcastChannel` d
 
 ## Solo mode
 
-Open `index.html?role=solo`, or press **Play solo** on the title of the player window (next to **Open coach window**). The view is the player's: the dark map with the circle of light. In a slim bar at the bottom, an automatic caller says what to do: `LEFT`, `RIGHT`, `UP` or `DOWN` with an arrow, `WAIT` when a drone is about to cross the way, `GO` when the danger has passed. Each word stays on screen at least half a second. The caller knows only what a coach would see (the game state), and the end screen says that it was a solo game.
+Open `index.html?role=solo`, or press **Play solo** on the title of the player window (next to **Open coach window**). During the round the window is split in two. On the left is the player's view, the dark map with the circle of light, with nothing drawn over it. On the right is a fixed panel, 22% of the window wide and never narrower than 220 CSS pixels, with a thin line between it and the map. From the top it shows a small `SOLO` label, the timer, the cores taken, and in the middle what the automatic caller says: `LEFT`, `RIGHT`, `UP` or `DOWN` with an arrow, `WAIT` when a drone is about to cross the way, `GO` when the danger has passed. In the demo the bottom of the panel reads "DEMO" and "Press an arrow key to play". Each word stays on screen at least half a second. The title and the end screen use the whole window. The caller knows only what a coach would see (the game state), and the end screen says that it was a solo game.
 
 ## Demo
 
