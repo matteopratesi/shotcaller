@@ -8,7 +8,8 @@ import {
   type GameState,
   type Vec,
 } from '../game';
-import { cellCenter, type Grid } from './grid';
+import type { Grid } from './grid';
+import { canReachEnd, correction, oppositeOf, pathAhead, trackLegs, unitOf } from './legs';
 import { heading, type Direction, type Route } from './route';
 
 /** What the caller says. */
@@ -29,12 +30,39 @@ export interface CallerContext {
   readonly waiting: boolean;
   /** True to never say `wait` (the player has waited long enough). */
   readonly suppressWait: boolean;
+  /** The leg the player was on at the previous step. */
+  readonly legIndex?: number;
+  /** The last direction said, to keep the caller from flipping to the opposite one. */
+  readonly said?: Said | null;
+  /** How the player is moving now, in units per second. */
+  readonly velocity?: Vec;
 }
+
+/** The caller judges the line of sight from where the player will be this soon, as a coach does. */
+export const LOOKAHEAD_SECONDS = 0.3;
+
+/** The last direction word and the leg it came from. */
+export interface Said {
+  readonly dir: Direction;
+  /** Seconds since the caller started saying this direction. */
+  readonly age: number;
+  /** End of the leg the word was said for. */
+  readonly end: Vec;
+}
+
+/** A direction is not reversed within this many seconds, unless the player is past the end of the leg. */
+export const FLIP_SECONDS = 1;
 
 export interface Advice {
   readonly word: CallWord;
   /** What the player should press now (the word, unless lining up with the route). */
   readonly move: Direction | null;
+  /** The leg the player is on now. */
+  readonly legIndex: number;
+  /** True when the player is too far from the legs and the route should be recomputed. */
+  readonly offRoute: boolean;
+  /** End of the leg the word was said for. */
+  readonly end: Vec | null;
 }
 
 /** Point at `distance` along a polyline (its end when the distance is longer). */
@@ -54,12 +82,11 @@ function pointAlong(points: readonly Vec[], distance: number): Vec {
 }
 
 /**
- * True when, following its patrol, a drone gets close to the stretch of route the player
- * is about to cover in the next second, and waiting in place would be safe.
+ * True when, following its patrol, a drone gets close to the stretch the player is about to
+ * cover in the next second (`points`: the player, then the corners of the legs), and waiting
+ * in place would be safe.
  */
-export function dangerAhead(state: GameState, grid: Grid, route: Route, fromIndex: number): boolean {
-  const points: Vec[] = [{ x: state.x, y: state.y }];
-  for (const cell of route.cells.slice(fromIndex)) points.push(cellCenter(grid, cell));
+export function dangerAhead(state: GameState, points: readonly Vec[]): boolean {
   let danger = false;
   for (let t = SAMPLE_SECONDS; t <= DANGER_HORIZON_SECONDS + 1e-9; t += SAMPLE_SECONDS) {
     const player = pointAlong(points, PLAYER_SPEED * t);
@@ -86,10 +113,39 @@ export function advise(
 ): Advice | null {
   const h = heading(grid, route, state.x, state.y);
   if (h === null) return null;
-  if (!context.suppressWait && dangerAhead(state, grid, route, h.index)) {
-    return { word: 'wait', move: null };
+  const track = trackLegs(route.legs, context.legIndex ?? 0, state.x, state.y);
+  const leg = track === null ? undefined : route.legs[track.index];
+  if (track === null || leg === undefined) {
+    // A route of a single cell has no legs: fall back to the step direction.
+    if (!context.suppressWait && dangerAhead(state, [{ x: state.x, y: state.y }])) {
+      return { word: 'wait', move: null, legIndex: 0, offRoute: false, end: null };
+    }
+    return { word: context.waiting ? 'go' : h.step, move: h.move, legIndex: 0, offRoute: false, end: null };
   }
-  return { word: context.waiting ? 'go' : h.step, move: h.move };
+
+  if (!context.suppressWait && dangerAhead(state, pathAhead(route.legs, track.index, state.x, state.y))) {
+    return { word: 'wait', move: null, legIndex: track.index, offRoute: track.offRoute, end: leg.to };
+  }
+  if (context.waiting) {
+    return { word: 'go', move: h.move, legIndex: track.index, offRoute: track.offRoute, end: leg.to };
+  }
+
+  let dir: Direction = leg.dir;
+  const v = context.velocity ?? { x: 0, y: 0 };
+  const ahead = { x: state.x + v.x * LOOKAHEAD_SECONDS, y: state.y + v.y * LOOKAHEAD_SECONDS };
+  const aheadAlong = track.along + (ahead.x - state.x) * unitOf(leg.dir).x + (ahead.y - state.y) * unitOf(leg.dir).y;
+  if (track.offRoute || !canReachEnd(leg, aheadAlong, ahead.x, ahead.y)) {
+    dir = correction(leg, state.x, state.y);
+    // The leg line is right here: no sideways correction to say.
+    if (Math.abs(track.lateral) < 1) dir = leg.dir;
+  }
+  const said = context.said ?? null;
+  if (said !== null && dir === oppositeOf(said.dir) && said.age < FLIP_SECONDS) {
+    const u = unitOf(said.dir);
+    const pastEnd = (state.x - said.end.x) * u.x + (state.y - said.end.y) * u.y > 0;
+    if (!pastEnd) dir = said.dir;
+  }
+  return { word: dir, move: h.move, legIndex: track.index, offRoute: track.offRoute, end: leg.to };
 }
 
 export interface WordHold {

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { PLAYER_SPEED } from '../game';
 import { cellCenter, cellIndexAt, nearestFreeCell, type Grid } from './grid';
+import { buildLegs, type Leg } from './legs';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
 /** A path of adjacent free cells, from the player's cell to a cell touching `core`. */
 export interface Route {
   readonly cells: readonly number[];
+  /** The same path as straight legs: the caller's words come from these. */
+  readonly legs: readonly Leg[];
   /** Index of the core the route leads to. */
   readonly core: number;
 }
@@ -95,7 +98,7 @@ export function findRoute(
     current = chosen;
     last = chosenDir;
   }
-  return { cells, core: grid.coreAt[current] ?? -1 };
+  return { cells, legs: buildLegs(grid, cells), core: grid.coreAt[current] ?? -1 };
 }
 
 /** Direction of the move between two adjacent cells. */
