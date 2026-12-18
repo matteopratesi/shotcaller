@@ -10,22 +10,22 @@ import {
   type GameState,
 } from '../game';
 
-const DARK = '#0b0d12';
+export const DARK = '#0b0d12';
 const FONT = 'system-ui, sans-serif';
 
-interface View {
+export interface View {
   readonly scale: number;
   readonly ox: number;
   readonly oy: number;
 }
 
 /** Fits the whole map into the canvas, keeping its aspect ratio. */
-function fitView(w: number, h: number): View {
+export function fitView(w: number, h: number): View {
   const scale = Math.min(w / ROUND_MAP.width, h / ROUND_MAP.height);
   return { scale, ox: (w - ROUND_MAP.width * scale) / 2, oy: (h - ROUND_MAP.height * scale) / 2 };
 }
 
-function text(
+export function text(
   c: CanvasRenderingContext2D,
   value: string,
   x: number,
@@ -48,7 +48,13 @@ function drawTitle(c: CanvasRenderingContext2D, w: number, h: number): void {
   text(c, 'Press an arrow key to start', w / 2, h * 0.65, u * 2.4, '#8a91a5');
 }
 
-function drawEnd(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
+export function drawEnd(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  w: number,
+  h: number,
+  showPrompt = true,
+): void {
   const u = Math.min(w, h * 1.6) / 100;
   const taken = coresTaken(state);
   text(c, `Score ${state.score}`, w / 2, h * 0.25, u * 8, '#ffd34d', 'bold');
@@ -58,12 +64,12 @@ function drawEnd(c: CanvasRenderingContext2D, state: GameState, w: number, h: nu
     `Hits taken ${state.hits}`,
   ];
   lines.forEach((line, i) => text(c, line, w / 2, h * (0.4 + i * 0.1), u * 3.4, '#d7dbe6'));
-  if (state.phaseTime >= END_LOCK_SECONDS) {
+  if (showPrompt && state.phaseTime >= END_LOCK_SECONDS) {
     text(c, 'Press an arrow key', w / 2, h * 0.78, u * 2.6, '#8a91a5');
   }
 }
 
-function drawWorld(c: CanvasRenderingContext2D, state: GameState, view: View): void {
+export function drawWorld(c: CanvasRenderingContext2D, state: GameState, view: View): void {
   const { scale, ox, oy } = view;
   c.fillStyle = '#1b2133';
   c.fillRect(ox, oy, ROUND_MAP.width * scale, ROUND_MAP.height * scale);
@@ -104,7 +110,7 @@ function drawDarkness(
   c.fillRect(0, 0, w, h);
 }
 
-function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: View): void {
+export function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: View): void {
   // Blink while invulnerable: derived from the state, no clock involved.
   if (state.invulnerableLeft > 0 && Math.floor(state.invulnerableLeft * 10) % 2 === 0) return;
   const size = PLAYER_SIZE * view.scale;
