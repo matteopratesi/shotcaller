@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+import {
+  CORE_RADIUS,
+  DRONE_RADIUS,
+  END_LOCK_SECONDS,
+  LIGHT_RADIUS,
+  PLAYER_SIZE,
+  ROUND_MAP,
+  coresTaken,
+  type GameState,
+} from '../game';
+
+const DARK = '#0b0d12';
+const FONT = 'system-ui, sans-serif';
+
+interface View {
+  readonly scale: number;
+  readonly ox: number;
+  readonly oy: number;
+}
+
+/** Fits the whole map into the canvas, keeping its aspect ratio. */
+function fitView(w: number, h: number): View {
+  const scale = Math.min(w / ROUND_MAP.width, h / ROUND_MAP.height);
+  return { scale, ox: (w - ROUND_MAP.width * scale) / 2, oy: (h - ROUND_MAP.height * scale) / 2 };
+}
+
+function text(
+  c: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  weight = 'normal',
+): void {
+  c.font = `${weight} ${size}px ${FONT}`;
+  c.fillStyle = color;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText(value, x, y);
+}
+
+function drawTitle(c: CanvasRenderingContext2D, w: number, h: number): void {
+  const u = Math.min(w, h * 1.6) / 100;
+  text(c, 'SHOTCALLER', w / 2, h * 0.4, u * 10, '#ffd34d', 'bold');
+  text(c, 'One sees. One moves. Talk.', w / 2, h * 0.52, u * 3.2, '#d7dbe6');
+  text(c, 'Press an arrow key to start', w / 2, h * 0.65, u * 2.4, '#8a91a5');
+}
+
+function drawEnd(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
+  const u = Math.min(w, h * 1.6) / 100;
+  const taken = coresTaken(state);
+  text(c, `Score ${state.score}`, w / 2, h * 0.25, u * 8, '#ffd34d', 'bold');
+  const lines = [
+    `Cores ${taken}/${state.cores.length}`,
+    `Seconds left ${Math.floor(state.timeLeft)}`,
+    `Hits taken ${state.hits}`,
+  ];
+  lines.forEach((line, i) => text(c, line, w / 2, h * (0.4 + i * 0.1), u * 3.4, '#d7dbe6'));
+  if (state.phaseTime >= END_LOCK_SECONDS) {
+    text(c, 'Press an arrow key', w / 2, h * 0.78, u * 2.6, '#8a91a5');
+  }
+}
+
+function drawWorld(c: CanvasRenderingContext2D, state: GameState, view: View): void {
+  const { scale, ox, oy } = view;
+  c.fillStyle = '#1b2133';
+  c.fillRect(ox, oy, ROUND_MAP.width * scale, ROUND_MAP.height * scale);
+  c.fillStyle = '#5b6a8f';
+  for (const wall of ROUND_MAP.walls) {
+    c.fillRect(ox + wall.x * scale, oy + wall.y * scale, wall.w * scale, wall.h * scale);
+  }
+  ROUND_MAP.cores.forEach((core, i) => {
+    if (state.cores[i]) return;
+    c.fillStyle = '#4dffd0';
+    c.beginPath();
+    c.arc(ox + core.x * scale, oy + core.y * scale, CORE_RADIUS * scale, 0, Math.PI * 2);
+    c.fill();
+  });
+  c.fillStyle = '#ff4d5e';
+  for (const drone of state.drones) {
+    c.beginPath();
+    c.arc(ox + drone.x * scale, oy + drone.y * scale, DRONE_RADIUS * scale, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+
+/** Covers everything with darkness except a soft-edged circle around the player. */
+function drawDarkness(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  view: View,
+  w: number,
+  h: number,
+): void {
+  const cx = view.ox + state.x * view.scale;
+  const cy = view.oy + state.y * view.scale;
+  const radius = LIGHT_RADIUS * view.scale;
+  const gradient = c.createRadialGradient(cx, cy, radius * 0.55, cx, cy, radius);
+  gradient.addColorStop(0, 'rgba(11, 13, 18, 0)');
+  gradient.addColorStop(1, 'rgba(11, 13, 18, 1)');
+  c.fillStyle = gradient;
+  c.fillRect(0, 0, w, h);
+}
+
+function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: View): void {
+  // Blink while invulnerable: derived from the state, no clock involved.
+  if (state.invulnerableLeft > 0 && Math.floor(state.invulnerableLeft * 10) % 2 === 0) return;
+  const size = PLAYER_SIZE * view.scale;
+  c.fillStyle = '#ffd34d';
+  c.fillRect(
+    view.ox + state.x * view.scale - size / 2,
+    view.oy + state.y * view.scale - size / 2,
+    size,
+    size,
+  );
+}
+
+function drawHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
+  const u = Math.min(w, h * 1.6) / 100;
+  text(c, String(Math.ceil(state.timeLeft)), w / 2, u * 4, u * 6, '#ffffff', 'bold');
+  text(c, `${coresTaken(state)}/${state.cores.length}`, w / 2, u * 9.5, u * 3, '#4dffd0', 'bold');
+}
+
+/** Draws the whole frame for the current state. Pure with respect to the game state. */
+export function render(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
+  c.fillStyle = DARK;
+  c.fillRect(0, 0, w, h);
+  if (state.phase === 'title') {
+    drawTitle(c, w, h);
+    return;
+  }
+  if (state.phase === 'end') {
+    drawEnd(c, state, w, h);
+    return;
+  }
+  const view = fitView(w, h);
+  drawWorld(c, state, view);
+  drawDarkness(c, state, view, w, h);
+  drawPlayer(c, state, view);
+  drawHud(c, state, w, h);
+}
