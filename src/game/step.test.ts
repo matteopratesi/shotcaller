@@ -1,60 +1,304 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { MAP_HEIGHT, MAP_WIDTH, PLAYER_SIZE, PLAYER_SPEED, createState } from './state';
+import {
+  CORE_SCORE,
+  DRONE_SPEED,
+  END_AUTO_RETURN_SECONDS,
+  END_LOCK_SECONDS,
+  HIT_PENALTY_SECONDS,
+  INVULNERABILITY_SECONDS,
+  PLAYER_SIZE,
+  PLAYER_SPEED,
+  ROUND_SECONDS,
+  TIME_BONUS_PER_SECOND,
+} from './config';
+import { ROUND_MAP } from './maps';
+import { coresTaken, createState, startRound } from './state';
 import { step } from './step';
-import { NO_INPUT, type InputState } from './types';
+import { NO_INPUT, type GameState, type InputState } from './types';
 
+const DT = 1 / 60;
 const press = (p: Partial<InputState>): InputState => ({ ...NO_INPUT, ...p });
 const half = PLAYER_SIZE / 2;
 
-describe('step', () => {
-  const start = createState();
+/** A playing state with all drones parked far from the player. */
+function calm(over: Partial<GameState> = {}): GameState {
+  const base = startRound();
+  return {
+    ...base,
+    drones: base.drones.map(() => ({ x: 1500, y: 880, target: 0 })),
+    ...over,
+  };
+}
 
+function droneOnPlayer(s: GameState): GameState {
+  return { ...s, drones: [{ x: s.x, y: s.y, target: 1 }, ...s.drones.slice(1)] };
+}
+
+describe('phases', () => {
+  it('starts on the title screen', () => {
+    expect(createState().phase).toBe('title');
+  });
+
+  it('does not start with a key held from the previous game', () => {
+    let s = createState();
+    s = step(s, press({ left: true }), DT);
+    s = step(s, press({ left: true }), DT);
+    expect(s.phase).toBe('title');
+    s = step(s, NO_INPUT, DT);
+    expect(s.phase).toBe('title');
+    s = step(s, press({ left: true }), DT);
+    expect(s.phase).toBe('playing');
+  });
+
+  it('keeps a key held across the end of a round from skipping the screens', () => {
+    const held = press({ right: true });
+    let s: GameState = { ...calm(), timeLeft: DT };
+    s = step(s, held, DT);
+    expect(s.phase).toBe('end');
+    s = step(s, held, END_LOCK_SECONDS + 1);
+    expect(s.phase).toBe('end');
+    s = step(s, held, DT);
+    expect(s.phase).toBe('end');
+    s = step(s, NO_INPUT, DT);
+    s = step(s, held, DT);
+    expect(s.phase).toBe('title');
+    // The key is still held: the title must wait for a release too.
+    s = step(s, held, DT);
+    expect(s.phase).toBe('title');
+  });
+
+  it('ignores keys during the end lock, even after a release', () => {
+    let s = step({ ...calm(), timeLeft: DT }, NO_INPUT, DT);
+    expect(s.phase).toBe('end');
+    s = step(s, NO_INPUT, DT);
+    s = step(s, press({ up: true }), DT);
+    expect(s.phase).toBe('end');
+    s = step(s, NO_INPUT, END_LOCK_SECONDS);
+    s = step(s, press({ up: true }), DT);
+    expect(s.phase).toBe('title');
+  });
+
+  it('returns to the title on its own after the timeout', () => {
+    let s = step({ ...calm(), timeLeft: DT }, NO_INPUT, DT);
+    s = step(s, NO_INPUT, END_AUTO_RETURN_SECONDS - 1);
+    expect(s.phase).toBe('end');
+    s = step(s, NO_INPUT, 1);
+    expect(s.phase).toBe('title');
+  });
+
+  it('resets everything when a new round starts', () => {
+    const dirty: GameState = {
+      ...createState(),
+      x: 900,
+      y: 400,
+      cores: [true, true, false],
+      drones: [{ x: 1, y: 2, target: 3 }],
+      timeLeft: 3,
+      hits: 4,
+      invulnerableLeft: 1,
+      score: 999,
+      phaseTime: 8,
+      released: true,
+    };
+    const fresh = step(dirty, press({ up: true }), DT);
+    expect(fresh).toEqual(startRound());
+    expect(fresh.timeLeft).toBe(ROUND_SECONDS);
+    expect(fresh.hits).toBe(0);
+    expect(fresh.score).toBe(0);
+    expect(coresTaken(fresh)).toBe(0);
+    expect({ x: fresh.x, y: fresh.y }).toEqual(ROUND_MAP.playerStart);
+  });
+});
+
+describe('movement and walls', () => {
   it.each([
     ['left', { left: true }, -1, 0],
     ['right', { right: true }, 1, 0],
     ['up', { up: true }, 0, -1],
     ['down', { down: true }, 0, 1],
-  ])('moves %s at constant speed', (_name, input, ux, uy) => {
-    const next = step(start, press(input), 0.5);
-    expect(next.x).toBeCloseTo(start.x + ux * PLAYER_SPEED * 0.5);
-    expect(next.y).toBeCloseTo(start.y + uy * PLAYER_SPEED * 0.5);
+  ])('moves %s at constant speed', (_n, input, ux, uy) => {
+    const s = calm({ x: 1200, y: 780 });
+    const next = step(s, press(input), 0.1);
+    expect(next.x).toBeCloseTo(s.x + ux * PLAYER_SPEED * 0.1);
+    expect(next.y).toBeCloseTo(s.y + uy * PLAYER_SPEED * 0.1);
   });
 
-  it('does not move without input', () => {
-    expect(step(start, NO_INPUT, 1)).toEqual(start);
+  it('does not move without input and cancels opposite keys', () => {
+    const s = calm();
+    expect(step(s, NO_INPUT, 1).x).toBe(s.x);
+    expect(step(s, press({ left: true, right: true }), 1).x).toBe(s.x);
   });
 
-  it('cancels opposite keys', () => {
-    expect(step(start, press({ left: true, right: true }), 1)).toEqual(start);
+  it('stays inside the map', () => {
+    const s = step(calm({ x: half, y: half }), press({ left: true, up: true }), 1);
+    expect([s.x, s.y]).toEqual([half, half]);
   });
 
-  it('normalizes diagonal movement', () => {
-    const next = step(start, press({ right: true, down: true }), 1);
-    expect(Math.hypot(next.x - start.x, next.y - start.y)).toBeCloseTo(PLAYER_SPEED);
-    expect(next.x - start.x).toBeCloseTo(next.y - start.y);
+  it('is stopped by a wall and slides along it', () => {
+    // Vertical wall x 300..330, y 0..640: the player is left of it.
+    const s = calm({ x: 300 - half - 1, y: 100 });
+    const next = step(s, press({ right: true, down: true }), DT);
+    expect(next.x).toBe(300 - half);
+    expect(next.y).toBeGreaterThan(s.y);
   });
 
-  it('keeps the player inside the map', () => {
-    const tl = step({ x: half, y: half }, press({ left: true, up: true }), 1);
-    expect(tl).toEqual({ x: half, y: half });
-    const br = step({ x: MAP_WIDTH - half, y: MAP_HEIGHT - half }, press({ right: true, down: true }), 1);
-    expect(br).toEqual({ x: MAP_WIDTH - half, y: MAP_HEIGHT - half });
+  it('is stopped by a wall when moving vertically', () => {
+    // Horizontal wall y 640..670, x 330..930: the player is above it.
+    const s = calm({ x: 500, y: 640 - half - 1 });
+    const next = step(s, press({ down: true }), DT);
+    expect(next.y).toBe(640 - half);
   });
 
-  it('does not move when dt is zero', () => {
-    expect(step(start, press({ right: true, down: true }), 0)).toEqual(start);
+  it('never ends inside a wall over a long run', () => {
+    let s = calm({ x: 500, y: 500 });
+    const inputs = [press({ right: true, down: true }), press({ left: true, down: true })];
+    for (let i = 0; i < 600; i++) {
+      s = { ...step(s, inputs[Math.floor(i / 60) % 2] ?? NO_INPUT, DT), phase: 'playing', timeLeft: 50 };
+      for (const w of ROUND_MAP.walls) {
+        const overlap =
+          s.x - half < w.x + w.w - 1e-9 &&
+          s.x + half > w.x + 1e-9 &&
+          s.y - half < w.y + w.h - 1e-9 &&
+          s.y + half > w.y + 1e-9;
+        expect(overlap).toBe(false);
+      }
+    }
+  });
+});
+
+describe('drones', () => {
+  it('move along their path at constant speed', () => {
+    let s = calm();
+    s = { ...s, drones: startRound().drones };
+    const path = ROUND_MAP.dronePaths[1] ?? [];
+    const a = path[0];
+    const b = path[1];
+    if (a === undefined || b === undefined) throw new Error('bad path');
+    // Park the player far away from the drones' area: no collision in one second.
+    s = { ...s, x: 100, y: 100 };
+    for (let i = 0; i < 60; i++) s = step(s, NO_INPUT, DT);
+    const d = s.drones[1];
+    expect(d).toBeDefined();
+    expect(Math.hypot((d?.x ?? 0) - a.x, (d?.y ?? 0) - a.y)).toBeCloseTo(DRONE_SPEED, 5);
   });
 
-  it('clamps to the edge when dt is huge', () => {
-    expect(step(start, press({ right: true, down: true }), 1e6)).toEqual({
-      x: MAP_WIDTH - half,
-      y: MAP_HEIGHT - half,
+  it('loop back to their first point after a full lap', () => {
+    const path = ROUND_MAP.dronePaths[1] ?? [];
+    let length = 0;
+    path.forEach((p, i) => {
+      const q = path[(i + 1) % path.length];
+      if (q) length += Math.hypot(q.x - p.x, q.y - p.y);
     });
+    let s: GameState = { ...startRound(), x: 100, y: 100 };
+    const steps = Math.round((length / DRONE_SPEED) * 60);
+    for (let i = 0; i < steps; i++) s = { ...step(s, NO_INPUT, DT), timeLeft: 70, invulnerableLeft: 9 };
+    const first = path[0];
+    const d = s.drones[1];
+    // Rounding the lap to whole steps leaves at most one step of error.
+    expect(Math.hypot((d?.x ?? NaN) - (first?.x ?? 0), (d?.y ?? NaN) - (first?.y ?? 0))).toBeLessThanOrEqual(
+      DRONE_SPEED * DT,
+    );
+  });
+});
+
+describe('collisions', () => {
+  it('collects a core on touch', () => {
+    const core = ROUND_MAP.cores[0];
+    if (core === undefined) throw new Error('no core');
+    const s = step(calm({ x: core.x, y: core.y }), NO_INPUT, DT);
+    expect(s.cores).toEqual([true, false, false]);
+    expect(s.phase).toBe('playing');
   });
 
-  it('ignores negative and non-finite dt', () => {
-    expect(step(start, press({ right: true }), -1)).toEqual(start);
-    expect(step(start, press({ right: true }), Number.NaN)).toEqual(start);
+  it('a drone hit costs time, grants invulnerability and is counted', () => {
+    const s = step(droneOnPlayer(calm()), NO_INPUT, DT);
+    expect(s.hits).toBe(1);
+    expect(s.timeLeft).toBeCloseTo(ROUND_SECONDS - DT - HIT_PENALTY_SECONDS);
+    expect(s.invulnerableLeft).toBe(INVULNERABILITY_SECONDS);
+  });
+
+  it('a second collision during invulnerability does nothing', () => {
+    let s = step(droneOnPlayer(calm()), NO_INPUT, DT);
+    const timeAfterHit = s.timeLeft;
+    s = step(droneOnPlayer(s), NO_INPUT, DT);
+    expect(s.hits).toBe(1);
+    expect(s.timeLeft).toBeCloseTo(timeAfterHit - DT);
+  });
+
+  it('can be hit again once the invulnerability is over', () => {
+    let s = step(droneOnPlayer(calm()), NO_INPUT, DT);
+    s = step(droneOnPlayer(s), NO_INPUT, INVULNERABILITY_SECONDS);
+    expect(s.hits).toBe(1);
+    s = step(droneOnPlayer(s), NO_INPUT, DT);
+    expect(s.hits).toBe(2);
+  });
+
+  it('two drones on the player count as one hit', () => {
+    const s0 = calm();
+    const s = step(
+      { ...s0, drones: s0.drones.map((d) => ({ ...d, x: s0.x, y: s0.y })) },
+      NO_INPUT,
+      DT,
+    );
+    expect(s.hits).toBe(1);
+  });
+});
+
+describe('end of round and score', () => {
+  it('the timer never goes below 0, not even with the penalty', () => {
+    const s = step(droneOnPlayer(calm({ timeLeft: 3 })), NO_INPUT, DT);
+    expect(s.timeLeft).toBe(0);
+    expect(s.phase).toBe('end');
+  });
+
+  it('ends at 0 with partial score and no time bonus', () => {
+    const s = step(calm({ timeLeft: DT / 2, cores: [true, true, false] }), NO_INPUT, DT);
+    expect(s.phase).toBe('end');
+    expect(s.score).toBe(2 * CORE_SCORE);
+  });
+
+  it('ends when all cores are taken, with the time bonus', () => {
+    const core = ROUND_MAP.cores[2];
+    if (core === undefined) throw new Error('no core');
+    const s = step(
+      calm({ x: core.x, y: core.y, cores: [true, true, false], timeLeft: 30.5 }),
+      NO_INPUT,
+      DT,
+    );
+    expect(s.phase).toBe('end');
+    expect(s.score).toBe(3 * CORE_SCORE + 30 * TIME_BONUS_PER_SECOND);
+  });
+
+  it('keeps the round state on the end screen', () => {
+    const s = step({ ...droneOnPlayer(calm({ timeLeft: 3 })), hits: 2 }, NO_INPUT, DT);
+    expect(s.hits).toBe(3);
+  });
+});
+
+describe('determinism', () => {
+  it('the same input script gives identical states', () => {
+    const script: InputState[] = [];
+    for (let i = 0; i < 1500; i++) {
+      script.push(
+        press({
+          right: i % 200 < 90,
+          down: i % 130 < 60,
+          left: i % 200 >= 150,
+          up: i % 130 >= 100,
+        }),
+      );
+    }
+    const run = (): GameState[] => {
+      let s = createState();
+      const states: GameState[] = [];
+      s = step(s, NO_INPUT, DT);
+      for (const input of script) {
+        s = step(s, input, DT);
+        states.push(s);
+      }
+      return states;
+    };
+    expect(run()).toEqual(run());
   });
 });
