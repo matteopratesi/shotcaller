@@ -14,6 +14,8 @@ export interface Route {
   readonly core: number;
   /** Cost-to-go from every cell to the closest target core, in world units (Infinity when unreachable). */
   readonly field: Float64Array;
+  /** Length of the way to the closest target core, in world units, walls ignored (Infinity when unreachable). */
+  readonly distance: Float64Array;
 }
 
 export interface Heading {
@@ -47,10 +49,17 @@ export const WALL_RANGE = 100;
 /** Extra cost, as a multiple of a plain step, of a cell right against a wall. */
 export const WALL_WEIGHT = 6;
 
+/** Cells closer than this to a drone patrol line cost more: a coach avoids the drones' lanes. */
+export const DRONE_RANGE = 200;
+export const DRONE_WEIGHT = 10;
+/** Price, in cells, of ending the route right on a drone's patrol line. */
+export const TARGET_RISK = 20;
+
 /** Cost of walking through one cell: 1 in the open, up to `1 + WALL_WEIGHT` against a wall. */
 export function cellCost(grid: Grid, cell: number): number {
   const near = Math.max(0, 1 - (grid.wallDistance[cell] ?? 0) / WALL_RANGE);
-  return 1 + WALL_WEIGHT * near * near;
+  const drone = Math.max(0, 1 - (grid.droneDistance[cell] ?? Infinity) / DRONE_RANGE);
+  return 1 + WALL_WEIGHT * near * near + DRONE_WEIGHT * drone * drone;
 }
 
 /** Binary min-heap of (cell, cost) pairs with lazy deletion. */
@@ -97,6 +106,33 @@ class Heap {
   }
 }
 
+/** Breadth-first lengths from the target cells (those touching a core not yet taken). */
+function pathLengths(grid: Grid, taken: readonly boolean[]): Float64Array {
+  const total = grid.cols * grid.rows;
+  const distance = new Float64Array(total).fill(Infinity);
+  const queue = new Int32Array(total);
+  let head = 0;
+  let tail = 0;
+  for (let i = 0; i < total; i++) {
+    const core = grid.coreAt[i] ?? -1;
+    if (grid.free[i] === 1 && core >= 0 && taken[core] !== true) {
+      distance[i] = 0;
+      queue[tail++] = i;
+    }
+  }
+  while (head < tail) {
+    const current = queue[head++] ?? 0;
+    const next = (distance[current] ?? 0) + grid.cellSize;
+    for (const n of NEIGHBORS) {
+      const cell = neighbor(grid, current, n.dc, n.dr);
+      if (cell < 0 || grid.free[cell] !== 1 || distance[cell] !== Infinity) continue;
+      distance[cell] = next;
+      queue[tail++] = cell;
+    }
+  }
+  return distance;
+}
+
 /**
  * Cheapest route, in cells, from the player to the closest core not yet taken. One Dijkstra
  * search runs from all target cells at once over the whole grid (a few thousand cells); a
@@ -117,8 +153,11 @@ export function findRoute(
   for (let i = 0; i < total; i++) {
     const core = grid.coreAt[i] ?? -1;
     if (grid.free[i] === 1 && core >= 0 && taken[core] !== true) {
-      field[i] = 0;
-      heap.push(i, 0);
+      // A core inside a drone's patrol is the last one to go for: its cell starts with a price.
+      const risk = Math.max(0, 1 - (grid.droneDistance[i] ?? Infinity) / DRONE_RANGE);
+      const start = TARGET_RISK * grid.cellSize * risk * risk;
+      field[i] = start;
+      heap.push(i, start);
     }
   }
   while (heap.size > 0) {
@@ -136,11 +175,16 @@ export function findRoute(
     }
   }
   if (!Number.isFinite(field[start])) return null;
+  const distance = pathLengths(grid, taken);
 
   const cells = [start];
   let current = start;
   let last: Direction | null = null;
-  while ((field[current] ?? 0) > 0) {
+  const isTarget = (cell: number): boolean => {
+    const core = grid.coreAt[cell] ?? -1;
+    return core >= 0 && taken[core] !== true;
+  };
+  while (!isTarget(current)) {
     let chosen = -1;
     let chosenDir: Direction | null = null;
     let chosenValue = Infinity;
@@ -160,7 +204,7 @@ export function findRoute(
     current = chosen;
     last = chosenDir;
   }
-  return { cells, legs: buildLegs(grid, cells), core: grid.coreAt[current] ?? -1, field };
+  return { cells, legs: buildLegs(grid, cells), core: grid.coreAt[current] ?? -1, field, distance };
 }
 
 /** Direction of the move between two adjacent cells. */
@@ -225,4 +269,77 @@ export function heading(grid: Grid, route: Route, x: number, y: number): Heading
     if (Math.abs(error) > ALIGN_TOLERANCE) return { step, move: error > 0 ? 'right' : 'left', index };
   }
   return { step, move: step, index };
+}
+
+/**
+ * How far the player still is from the core along the route, read from the distance field
+ * (walls ignored): the best of the free cells around it, each plus the way from the player to it.
+ */
+export function progressAt(grid: Grid, route: Route, x: number, y: number): number {
+  const base = cellIndexAt(grid, x, y);
+  if (base < 0) return Infinity;
+  let best = Infinity;
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const cell = neighbor(grid, base, dc, dr);
+      if (cell < 0 || grid.free[cell] !== 1) continue;
+      const c = cellCenter(grid, cell);
+      best = Math.min(best, (route.distance[cell] ?? Infinity) + Math.hypot(c.x - x, c.y - y));
+    }
+  }
+  if (best === Infinity) {
+    const near = nearestFreeCell(grid, x, y);
+    if (near >= 0) {
+      const c = cellCenter(grid, near);
+      best = (route.distance[near] ?? Infinity) + Math.hypot(c.x - x, c.y - y);
+    }
+  }
+  return best;
+}
+
+/**
+ * The direction that gets the player closer to the core from where it stands: the neighbor cell
+ * with the shortest way to the core. On a tie the first of `prefer` wins, then the longest
+ * straight run, then the neighbor closer to the middle of the corridor.
+ */
+export function unblockDirection(
+  grid: Grid,
+  route: Route,
+  x: number,
+  y: number,
+  prefer: readonly Direction[] = [],
+): Direction | null {
+  const here = nearestFreeCell(grid, x, y);
+  if (here < 0) return null;
+  const start = route.distance[here] ?? Infinity;
+  let best = Infinity;
+  const found: { dir: Direction; field: number; run: number }[] = [];
+  for (const n of NEIGHBORS) {
+    const cell = neighbor(grid, here, n.dc, n.dr);
+    if (cell < 0 || grid.free[cell] !== 1) continue;
+    const distance = route.distance[cell] ?? Infinity;
+    if (distance >= start - 1e-6) continue;
+    if (distance < best - 1e-6) {
+      best = distance;
+      found.length = 0;
+    }
+    if (Math.abs(distance - best) < 1e-6) {
+      // How far the way keeps going straight that way while it gets shorter.
+      let run = 1;
+      let at = cell;
+      for (;;) {
+        const next = neighbor(grid, at, n.dc, n.dr);
+        if (next < 0 || grid.free[next] !== 1 || (route.distance[next] ?? Infinity) >= (route.distance[at] ?? Infinity) - 1e-6) break;
+        run++;
+        at = next;
+      }
+      found.push({ dir: n.dir, field: route.field[cell] ?? Infinity, run });
+    }
+  }
+  if (found.length === 0) return null;
+  for (const dir of prefer) {
+    if (found.some((f) => f.dir === dir)) return dir;
+  }
+  found.sort((a, b) => b.run - a.run || a.field - b.field);
+  return found[0]?.dir ?? null;
 }

@@ -11,9 +11,9 @@ import {
   type GameState,
 } from '../game';
 import { botStep, createBotMemory, REPLANS_PER_SECOND } from './bot';
-import { advise, holdWord, EMPTY_HOLD, MIN_WORD_SECONDS, type CallWord } from './caller';
+import { advise, type CallWord } from './caller';
 import { ROUND_GRID, cellCenter, cellIndexAt } from './grid';
-import { WALL_RANGE, findRoute, heading, stepDirection } from './route';
+import { DRONE_RANGE, WALL_RANGE, findRoute, heading, stepDirection } from './route';
 
 const DT = 1 / 60;
 const NONE = [false, false, false];
@@ -121,7 +121,9 @@ describe('route', () => {
           }
         }
         const mine = grid.wallDistance[cell] ?? 0;
-        if (best > PLAYER_SIZE) {
+        // Near a drone's patrol the route may leave the middle on purpose.
+        const awayFromDrones = (grid.droneDistance[cell] ?? Infinity) > DRONE_RANGE;
+        if (best > PLAYER_SIZE && awayFromDrones) {
           checked++;
           expect(mine).toBeGreaterThanOrEqual(Math.min(best, WALL_RANGE) * 0.8);
         }
@@ -204,25 +206,6 @@ describe('caller', () => {
     const a = botStep(createBotMemory(), state, DT);
     const b = botStep(createBotMemory(), state, DT);
     expect(a).toEqual(b);
-  });
-
-  it('keeps every word on screen for at least half a second', () => {
-    let hold = EMPTY_HOLD;
-    const shown: { word: CallWord | null; at: number }[] = [];
-    const script: CallWord[] = ['left', 'wait', 'go'];
-    for (let i = 0; i < 180; i++) {
-      // The caller changes its mind every 20 steps.
-      const said = script[Math.floor(i / 20) % script.length] ?? 'left';
-      hold = holdWord(hold, said, DT);
-      if (shown[shown.length - 1]?.word !== hold.word) shown.push({ word: hold.word, at: i * DT });
-    }
-    for (let i = 1; i + 1 < shown.length; i++) {
-      const a = shown[i];
-      const b = shown[i + 1];
-      if (a === undefined || b === undefined) continue;
-      expect(b.at - a.at).toBeGreaterThanOrEqual(MIN_WORD_SECONDS - 1e-6);
-    }
-    expect(shown.map((s) => s.word)).toContain('go');
   });
 });
 

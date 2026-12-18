@@ -24,6 +24,8 @@ export interface Grid {
   readonly coreAt: Int8Array;
   /** Distance in world units from a cell to the closest blocked cell or map edge; 0 for blocked cells. */
   readonly wallDistance: Float32Array;
+  /** Distance in world units from a cell center to the closest drone patrol line. */
+  readonly droneDistance: Float32Array;
 }
 
 const FAR = 1e12;
@@ -111,7 +113,26 @@ export function buildGrid(map: GameMap = ROUND_MAP, cellSize: number = CELL_SIZE
       });
     }
   }
-  return { cols, rows, cellSize, free, coreAt, wallDistance: computeWallDistance(free, cols, rows, cellSize) };
+  const droneDistance = new Float32Array(cols * rows).fill(Infinity);
+  for (const path of map.dronePaths) {
+    for (let i = 0; i < path.length; i++) {
+      const a = path[i];
+      const b = path[(i + 1) % path.length];
+      if (a === undefined || b === undefined) continue;
+      const length2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          const px = (col + 0.5) * cellSize;
+          const py = (row + 0.5) * cellSize;
+          const t = length2 === 0 ? 0 : Math.min(1, Math.max(0, ((px - a.x) * (b.x - a.x) + (py - a.y) * (b.y - a.y)) / length2));
+          const d = Math.hypot(px - (a.x + (b.x - a.x) * t), py - (a.y + (b.y - a.y) * t));
+          const index = row * cols + col;
+          if (d < (droneDistance[index] ?? Infinity)) droneDistance[index] = d;
+        }
+      }
+    }
+  }
+  return { cols, rows, cellSize, free, coreAt, wallDistance: computeWallDistance(free, cols, rows, cellSize), droneDistance };
 }
 
 /** The grid of the round map. Immutable, derived from constants only. */

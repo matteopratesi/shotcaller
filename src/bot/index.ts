@@ -2,22 +2,26 @@
 export { buildGrid, ROUND_GRID, cellCenter, cellIndexAt, nearestFreeCell, type Grid } from './grid';
 export {
   buildLegs,
-  trackLegs,
-  CORNER_DISTANCE,
-  LATERAL_TOLERANCE,
+  distanceToLegs,
+  MIN_LEG,
+  CORNER_ZONE,
+  OFF_ROUTE_DISTANCE,
   type Leg,
-  type LegTrack,
 } from './legs';
-export { findRoute, heading, stepDirection, type Direction, type Heading, type Route } from './route';
+export { findRoute, heading, progressAt, stepDirection, unblockDirection, type Direction, type Heading, type Route } from './route';
 export {
   advise,
   dangerAhead,
   holdWord,
   EMPTY_HOLD,
   MIN_WORD_SECONDS,
+  MIN_STATUS_SECONDS,
   FLIP_SECONDS,
+  STUCK_SECONDS,
+  createCaller,
+  rerouteCaller,
   type Advice,
-  type Said,
+  type CallerMemory,
   type CallWord,
   type WordHold,
 } from './caller';

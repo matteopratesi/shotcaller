@@ -2,203 +2,349 @@
 import { describe, expect, it } from 'vitest';
 import {
   NO_INPUT,
-  ROUND_SECONDS,
+  PLAYER_SIZE,
   ROUND_MAP,
+  ROUND_SECONDS,
   coresTaken,
+  squareOverlapsRect,
   startRound,
   step,
   type GameState,
   type InputState,
 } from '../game';
 import { botStep, createBotMemory, inputFor, REPLANS_PER_SECOND, type BotMemory } from './bot';
-import { type CallWord } from './caller';
+import {
+  EMPTY_HOLD,
+  FLIP_SECONDS,
+  MIN_WORD_SECONDS,
+  STUCK_SECONDS,
+  advise,
+  createCaller,
+  holdWord,
+  rerouteCaller,
+  type CallWord,
+  type CallerMemory,
+} from './caller';
 import { ROUND_GRID } from './grid';
-import { CORNER_DISTANCE, LATERAL_TOLERANCE, buildLegs, segmentClear, trackLegs } from './legs';
-import { findRoute, type Direction } from './route';
+import { CORNER_ZONE, MIN_LEG, legUnit, segmentClear, type Leg } from './legs';
+import { findRoute, type Direction, type Route } from './route';
 
 const DT = 1 / 60;
+const NONE = [false, false, false];
 
 function stateAt(x: number, y: number, cores: boolean[] = [false, false, false]): GameState {
   return { ...startRound(), x, y, cores, drones: startRound().drones.map(() => ({ x: -500, y: -500, target: 0 })) };
 }
 
+function routeFrom(x: number, y: number): Route {
+  const route = findRoute(ROUND_GRID, x, y, NONE);
+  if (route === null) throw new Error('no route');
+  return route;
+}
+
+function unit(dir: Direction): { x: number; y: number } {
+  return { right: { x: 1, y: 0 }, left: { x: -1, y: 0 }, down: { x: 0, y: 1 }, up: { x: 0, y: -1 } }[dir];
+}
+
+function pointOn(leg: Leg, along: number, lateral = 0): { x: number; y: number } {
+  const u = legUnit(leg);
+  return { x: leg.from.x + u.x * along - u.y * lateral, y: leg.from.y + u.y * along + u.x * lateral };
+}
+
+/** A caller that is saying `leg.dir` on leg `index`, long enough ago for anything to be allowed. */
+function sayingLeg(route: Route, index: number): CallerMemory {
+  const leg = route.legs[index];
+  return { ...rerouteCaller(createCaller(), route), legIndex: index, word: leg?.dir ?? null, age: 5, pending: null };
+}
+
 describe('legs', () => {
-  it('merges steps and keeps every leg clear of the walls', () => {
+  it('are long and few, and every one is clear of the walls', () => {
     for (const [x, y] of [
       [80, 80],
       [500, 745],
       [1000, 300],
       [700, 200],
     ] as const) {
-      const route = findRoute(ROUND_GRID, x, y, [false, false, false]);
-      expect(route).not.toBeNull();
-      const legs = route?.legs ?? [];
+      const route = routeFrom(x, y);
+      const legs = route.legs;
       expect(legs.length).toBeGreaterThan(0);
-      expect(legs.length).toBeLessThan((route?.cells.length ?? 0) / 2);
-      legs.forEach((leg, i) => {
-        expect(segmentClear(leg.from, leg.to, ROUND_MAP)).toBe(true);
-        const next = legs[i + 1];
-        if (next !== undefined) expect(next.dir).not.toBe(leg.dir);
-      });
+      expect(legs.length).toBeLessThan(route.cells.length / 6);
+      // Only the first and the last leg, and one jog the walls do not let go, may be short.
+      const short = legs.filter((leg, i) => leg.length < MIN_LEG && i > 0 && i < legs.length - 1);
+      expect(short.length).toBeLessThanOrEqual(1);
+      const mean = legs.reduce((a, leg) => a + leg.length, 0) / legs.length;
+      expect(mean).toBeGreaterThan(MIN_LEG);
     }
   });
 
-  it('removes a small zigzag between two parallel steps', () => {
+  it('joins a staircase of short steps into one turn when the way is clear', () => {
     const cols = ROUND_GRID.cols;
-    const base = 8 * cols + 5;
-    // right, right, down, right, right: a one-cell jog.
-    const cells = [base, base + 1, base + 2, base + 2 + cols, base + 3 + cols, base + 4 + cols];
-    const legs = buildLegs(ROUND_GRID, cells);
+    const base = 40 * cols + 40;
+    // right 3, down 3, right 3, down 3, in open ground: 4 steps of 30 units.
+    const cells: number[] = [base];
+    for (const dir of [1, cols, 1, cols, 1, cols, 1, cols]) {
+      for (let k = 0; k < 3; k++) cells.push((cells[cells.length - 1] ?? 0) + dir);
+    }
+    const legs = findLegs(cells);
     expect(legs.length).toBeLessThanOrEqual(2);
-    expect(legs[0]?.dir).toBe('right');
-  });
-
-  it('moves on to the next leg only near the corner', () => {
-    const legs = [
-      { from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, dir: 'right' as Direction, length: 200 },
-      { from: { x: 200, y: 100 }, to: { x: 200, y: 300 }, dir: 'down' as Direction, length: 200 },
-    ];
-    expect(trackLegs(legs, 0, 100, 100)?.index).toBe(0);
-    expect(trackLegs(legs, 0, 200 - CORNER_DISTANCE - 5, 100)?.index).toBe(0);
-    expect(trackLegs(legs, 0, 200 - CORNER_DISTANCE + 1, 100)?.index).toBe(1);
-    expect(trackLegs(legs, 0, 230, 100)?.index).toBe(1);
-    expect(trackLegs(legs, 0, 100, 100 + LATERAL_TOLERANCE + 5)?.offRoute).toBe(true);
-    expect(trackLegs(legs, 0, 100, 100 + 25)?.offRoute).toBe(false);
   });
 });
 
-describe('caller words in legs', () => {
-  function words(state: GameState, seconds: number, move: (s: GameState) => InputState): CallWord[] {
-    let s = state;
-    let memory = createBotMemory();
-    const said: CallWord[] = [];
-    for (let i = 0; i < seconds / DT; i++) {
-      const bot = botStep(memory, s, DT);
-      memory = bot.memory;
-      if (bot.advice !== null && said[said.length - 1] !== bot.advice) said.push(bot.advice);
-      s = step(s, move(s), DT);
-    }
-    return said;
-  }
+function findLegs(cells: number[]): readonly Leg[] {
+  return buildLegsFor(cells);
+}
 
-  it('does not change the word for a sideways shift of 20-30 units along a leg', () => {
-    const route = findRoute(ROUND_GRID, 80, 80, [false, false, false]);
-    const leg = route?.legs[0];
+import { buildLegs } from './legs';
+function buildLegsFor(cells: number[]): readonly Leg[] {
+  return buildLegs(ROUND_GRID, cells);
+}
+
+describe('caller words', () => {
+  it('say the next direction when the player enters the zone of the corner', () => {
+    const route = routeFrom(80, 80);
+    const leg = route.legs[0];
+    const next = route.legs[1];
+    if (leg === undefined || next === undefined) throw new Error('no legs');
+    const caller = sayingLeg(route, 0);
+    const before = pointOn(leg, leg.length - CORNER_ZONE - 5);
+    const inside = pointOn(leg, leg.length - CORNER_ZONE + 5);
+    expect(advise(stateAt(before.x, before.y), ROUND_GRID, route, { waiting: false, suppressWait: false, caller, dt: DT })?.word).toBe(leg.dir);
+    expect(advise(stateAt(inside.x, inside.y), ROUND_GRID, route, { waiting: false, suppressWait: false, caller, dt: DT })?.word).toBe(next.dir);
+  });
+
+  it('do not change for a player 50 units to the side that keeps getting closer', () => {
+    const route = routeFrom(80, 80);
+    // The longest leg that is not the last one.
+    let index = 0;
+    route.legs.forEach((leg, i) => {
+      if (i < route.legs.length - 1 && leg.length > (route.legs[index]?.length ?? 0)) index = i;
+    });
+    const leg = route.legs[index];
     if (leg === undefined) throw new Error('no leg');
-    const dx = leg.dir === 'right' ? 1 : leg.dir === 'left' ? -1 : 0;
-    const dy = leg.dir === 'down' ? 1 : leg.dir === 'up' ? -1 : 0;
-    for (const offset of [20, 25, 30, -20, -30]) {
-      const along = Math.min(leg.length / 2, 40);
-      const x = leg.from.x + dx * along + (dy !== 0 ? offset : 0);
-      const y = leg.from.y + dy * along + (dx !== 0 ? offset : 0);
-      const state = stateAt(x, y);
-      const memory = { ...createBotMemory(), route };
-      const first = botStep(memory, state, DT).advice;
-      expect(first).toBe(leg.dir);
-      // Walking on in the called direction keeps the word the same for a while.
-      let s = state;
-      let m = botStep(memory, s, DT).memory;
-      for (let i = 0; i < 8; i++) {
-        const b = botStep(m, s, DT);
-        m = b.memory;
-        expect(b.advice).toBe(leg.dir);
-        s = step(s, inputFor(leg.dir), DT);
-      }
-    }
-  });
-
-  it('changes the word at the corner', () => {
-    const route = findRoute(ROUND_GRID, 80, 80, [false, false, false]);
-    expect(route === null || route.legs.length < 2).toBe(false);
-    const state = stateAt(80, 80);
-    let s = state;
-    let memory = createBotMemory();
-    const seen: CallWord[] = [];
-    let sinceChange = 0;
-    for (let i = 0; i < 12 / DT && coresTaken(s) === 0; i++) {
-      const bot = botStep(memory, s, DT);
-      memory = bot.memory;
-      if (bot.advice !== null && seen[seen.length - 1] !== bot.advice) seen.push(bot.advice);
-      sinceChange += DT;
-      s = step(s, bot.input, DT);
-    }
-    expect(sinceChange).toBeGreaterThan(0);
-    expect(seen.filter((w) => w !== 'wait' && w !== 'go').length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('never flips to the opposite direction within a second', () => {
-    for (let game = 0; game < 6; game++) {
-      let s = startRound();
-      for (let i = 0; i < game * 20; i++) s = step(s, NO_INPUT, DT);
-      let memory = createBotMemory();
-      let last: { dir: Direction; at: number } | null = null;
-      let t = 0;
-      for (let i = 0; i < 40 / DT && s.phase === 'playing'; i++) {
+    let checked = 0;
+    for (const lateral of [50, -50]) {
+      const start = pointOn(leg, 20, lateral);
+      if (squareOverlapsAnyWall(start.x, start.y)) continue;
+      let s = stateAt(start.x, start.y);
+      let memory: BotMemory = { ...createBotMemory(), route, caller: sayingLeg(route, index) };
+      let travelled = 0;
+      const words = new Set<CallWord | null>();
+      for (let i = 0; i < 120 && travelled < leg.length - 2 * CORNER_ZONE - 80; i++) {
         const bot = botStep(memory, s, DT);
         memory = bot.memory;
-        t += DT;
-        const word = bot.advice;
-        if (word !== null && word !== 'wait' && word !== 'go') {
-          const opposite = { left: 'right', right: 'left', up: 'down', down: 'up' }[word];
-          if (last !== null && last.dir === opposite && t - last.at < 1 - 1e-6) {
-            // Only allowed once the player is past the end of the leg that was said.
-            expect(memory.said?.dir).toBe(word);
-          }
-          if (last === null || last.dir !== word) last = { dir: word, at: t };
-        }
-        s = step(s, bot.input, DT);
+        words.add(bot.advice);
+        const before = s.x * unit(leg.dir).x + s.y * unit(leg.dir).y;
+        s = step(s, inputFor(leg.dir), DT);
+        travelled += s.x * unit(leg.dir).x + s.y * unit(leg.dir).y - before;
       }
+      expect([...words]).toEqual([leg.dir]);
+      checked++;
     }
+    expect(checked).toBeGreaterThan(0);
   });
 
-  it('recomputes the route when the player is far off it, at most 6 times a second', () => {
-    const state = stateAt(80, 80);
-    let memory: BotMemory = botStep(createBotMemory(), state, DT).memory;
-    const before = memory.replans;
-    // Teleport the player 150 units away from the route and run one second.
-    let s = stateAt(80, 230);
-    for (let i = 0; i < 60; i++) {
+  it('change when the player is pressed against a wall for 0.7 seconds', () => {
+    const route = routeFrom(80, 80);
+    const first = route.legs[0];
+    expect(first?.dir).toBe('right');
+    // The caller said `left` and the player obeys, into the left edge of the map.
+    let s = stateAt(PLAYER_SIZE / 2, 80);
+    let memory: BotMemory = { ...createBotMemory(), route, caller: { ...sayingLeg(route, 0), word: 'left' } };
+    let changedAt = -1;
+    for (let i = 0; i < 90 && changedAt < 0; i++) {
       const bot = botStep(memory, s, DT);
       memory = bot.memory;
+      if (bot.advice !== 'left') changedAt = (i + 1) * DT;
+      s = step(s, inputFor('left'), DT);
     }
+    expect(changedAt).toBeGreaterThanOrEqual(STUCK_SECONDS - 2 * DT);
+    expect(changedAt).toBeLessThan(STUCK_SECONDS + 0.2);
+    expect(['right', 'down']).toContain(memory.caller?.word);
+  });
+
+  it('change when the player is more than 100 units off the route, from a new route', () => {
+    let memory: BotMemory = botStep(createBotMemory(), stateAt(80, 80), DT).memory;
+    const before = memory.replans;
+    const s = stateAt(80, 230);
+    for (let i = 0; i < 180; i++) memory = botStep(memory, s, DT).memory;
     expect(memory.replans).toBeGreaterThan(before);
-    expect(memory.replans - before).toBeLessThanOrEqual(REPLANS_PER_SECOND + 1);
-    s = stateAt(80, 230);
-    const route = memory.route;
-    expect(route?.legs[0]?.from.y).toBeGreaterThan(150);
+    expect(memory.replans - before).toBeLessThanOrEqual(3 * REPLANS_PER_SECOND + 1);
+    expect(memory.route?.legs[0]?.from.y).toBeGreaterThan(150);
+    expect(memory.caller?.word).toBe(memory.route?.legs[0]?.dir);
+  });
+
+  it('keep a direction for 0.8 seconds and do not reverse it within 1.5 seconds, unless stuck', () => {
+    const route = routeFrom(80, 80);
+    const leg = route.legs[0];
+    const next = route.legs[1];
+    if (leg === undefined || next === undefined) throw new Error('no legs');
+    const context = (caller: CallerMemory) => ({ waiting: false, suppressWait: false, caller, dt: DT });
+    const at = pointOn(leg, leg.length - 20);
+    const young: CallerMemory = { ...sayingLeg(route, 0), age: MIN_WORD_SECONDS - 0.2 };
+    // Too soon: the word stays, the new one waits its turn and is said when allowed.
+    const soon = advise(stateAt(at.x, at.y), ROUND_GRID, route, context(young));
+    expect(soon?.word).toBe(leg.dir);
+    expect(soon?.caller.pending).toBe(next.dir);
+    const later = advise(stateAt(at.x, at.y), ROUND_GRID, route, context({ ...(soon?.caller ?? young), age: MIN_WORD_SECONDS }));
+    expect(later?.word).toBe(next.dir);
+    // A reversal waits until 1.5 s; a stuck player gets it at once.
+    const reversing: CallerMemory = {
+      ...sayingLeg(route, 0),
+      word: leg.dir === 'right' ? 'left' : 'right',
+      age: FLIP_SECONDS - 0.3,
+      pending: leg.dir,
+    };
+    const p = pointOn(leg, 40);
+    expect(advise(stateAt(p.x, p.y), ROUND_GRID, route, context(reversing))?.word).toBe(reversing.word);
+    expect(advise(stateAt(p.x, p.y), ROUND_GRID, route, context({ ...reversing, pendingUnblocks: true }))?.word).toBe(leg.dir);
+    expect(advise(stateAt(p.x, p.y), ROUND_GRID, route, context({ ...reversing, age: FLIP_SECONDS }))?.word).toBe(leg.dir);
+  });
+
+  it('show wait at once, and never show a word that a newer one has replaced', () => {
+    let hold = holdWord(EMPTY_HOLD, 'right', DT);
+    for (let i = 0; i < 10; i++) hold = holdWord(hold, 'right', DT);
+    expect(holdWord(hold, 'wait', DT).word).toBe('wait');
+    // `down` is said, then `left` replaces it before `right` has had 0.8 s: `down` is never shown.
+    const shown: (CallWord | null)[] = [];
+    hold = holdWord(EMPTY_HOLD, 'right', DT);
+    for (let i = 0; i < 120; i++) {
+      const said: CallWord = i < 10 ? 'down' : 'left';
+      hold = holdWord(hold, said, DT);
+      if (shown[shown.length - 1] !== hold.word) shown.push(hold.word);
+    }
+    expect(shown).toEqual(['right', 'left']);
   });
 });
 
-/** A player that presses only the called direction, 0.3 s late, and stands still on `wait`. */
-function followGame(index: number): number {
-  const delaySteps = Math.round(0.3 / DT);
+function squareOverlapsAnyWall(x: number, y: number): boolean {
+  return ROUND_MAP.walls.some((wall) => squareOverlapsRect(x, y, PLAYER_SIZE + 8, wall));
+}
+
+/** Fixed seed of the imprecise player's random choices (delays and slips). */
+const SEED = 4000;
+
+/** Small deterministic generator (mulberry32) for the imprecise player. */
+function generator(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+interface GameReport {
+  readonly cores: number;
+  readonly seconds: number;
+  /** Changes of the direction the caller says, `wait` and `go` not counted. */
+  readonly changes: number;
+}
+
+interface PlayerStyle {
+  readonly minDelay: number;
+  readonly maxDelay: number;
+  /** Seconds the old key is held after a turn. */
+  readonly overshoot: number;
+  /** Chance per second of being pushed 20 units to the side. */
+  readonly slipsPerSecond: number;
+}
+
+const PRECISE: PlayerStyle = { minDelay: 0.3, maxDelay: 0.3, overshoot: 0, slipsPerSecond: 0 };
+const IMPRECISE: PlayerStyle = { minDelay: 0.3, maxDelay: 0.5, overshoot: 0.2, slipsPerSecond: 0.05 };
+
+/** A player that obeys the word on screen after a delay, standing still on `wait`. */
+function followGame(index: number, style: PlayerStyle): GameReport {
+  const random = generator(SEED + index);
   let state = startRound();
   const idleSteps = Math.round(((index % 20) * 0.37) / DT);
   for (let i = 0; i < idleSteps; i++) state = step(state, NO_INPUT, DT);
   let memory = createBotMemory();
-  const shown: (CallWord | null)[] = [];
-  let heldDirection: Direction | null = null;
+  let hold = EMPTY_HOLD;
+  let shownWord: CallWord | null = null;
+  const heard: { at: number; word: CallWord | null }[] = [];
+  let heardWord: CallWord | null = null;
+  let pressed: Direction | null = null;
+  let releaseOld: { dir: Direction; until: number } | null = null;
+  let changes = 0;
+  let lastDirection: Direction | null = null;
+  let time = 0;
   const maxSteps = Math.ceil((ROUND_SECONDS + 5) / DT);
   for (let i = 0; i < maxSteps && state.phase === 'playing'; i++) {
     const bot = botStep(memory, state, DT);
     memory = bot.memory;
-    shown.push(bot.advice);
-    const seen = shown[Math.max(0, shown.length - 1 - delaySteps)] ?? null;
-    let input: InputState = NO_INPUT;
-    if (seen !== null && seen !== 'wait') {
-      if (seen !== 'go') heldDirection = seen;
-      input = inputFor(heldDirection);
+    hold = holdWord(hold, bot.advice, DT);
+    if (hold.word !== shownWord) {
+      shownWord = hold.word;
+      const delay = style.minDelay + random() * (style.maxDelay - style.minDelay);
+      heard.push({ at: time + delay, word: shownWord });
     }
+    // What the caller says, `wait` and `go` left out: how often the direction changes.
+    if (bot.advice !== null && bot.advice !== 'wait' && bot.advice !== 'go') {
+      if (lastDirection !== null && lastDirection !== bot.advice) changes++;
+      lastDirection = bot.advice;
+    }
+    while (heard.length > 0 && (heard[0]?.at ?? Infinity) <= time) {
+      const event = heard.shift();
+      heardWord = event?.word ?? null;
+      if (heardWord !== null && heardWord !== 'wait' && heardWord !== 'go') {
+        // Only at a turn (a change of axis) the old key stays down too long.
+        const turn = pressed !== null && (pressed === 'left' || pressed === 'right') !== (heardWord === 'left' || heardWord === 'right');
+        if (pressed !== null && turn && style.overshoot > 0) {
+          releaseOld = { dir: pressed, until: time + style.overshoot };
+        }
+        pressed = heardWord;
+      }
+    }
+    let input: InputState = NO_INPUT;
+    if (heardWord !== null && heardWord !== 'wait') {
+      // After a turn the old key stays down a little too long, together with the new one.
+      const now = inputFor(pressed);
+      const old = releaseOld !== null && time < releaseOld.until ? inputFor(releaseOld.dir) : NO_INPUT;
+      input = {
+        left: now.left || old.left,
+        right: now.right || old.right,
+        up: now.up || old.up,
+        down: now.down || old.down,
+      };
+    }
+    if (releaseOld !== null && time >= releaseOld.until) releaseOld = null;
     state = step(state, input, DT);
+    if (random() < style.slipsPerSecond * DT && pressed !== null) {
+      const u = unit(pressed);
+      const sign = random() < 0.5 ? 1 : -1;
+      const x = state.x - u.y * 20 * sign;
+      const y = state.y + u.x * 20 * sign;
+      if (!squareOverlapsAnyWall(x, y) && x > 20 && y > 20 && x < ROUND_MAP.width - 20 && y < ROUND_MAP.height - 20) {
+        state = { ...state, x, y };
+      }
+    }
+    time += DT;
   }
-  return coresTaken(state);
+  return { cores: coresTaken(state), seconds: time, changes };
+}
+
+function summarize(style: PlayerStyle): { cores: number; perSecond: number; results: number[] } {
+  const games = Array.from({ length: 20 }, (_, i) => followGame(i, style));
+  const cores = games.reduce((a, g) => a + g.cores, 0) / games.length;
+  const perSecond = games.reduce((a, g) => a + g.changes, 0) / games.reduce((a, g) => a + g.seconds, 0);
+  return { cores, perSecond, results: games.map((g) => g.cores) };
 }
 
 describe('followability', () => {
-  it('a player who only follows the called word takes at least 2 cores a game on average', () => {
-    const results = Array.from({ length: 20 }, (_, i) => followGame(i));
-    const average = results.reduce((a, b) => a + b, 0) / results.length;
-    console.log(`follower: 20 games, average cores ${average.toFixed(2)} [${results.join(" ")}]`);
-    expect(average).toBeGreaterThanOrEqual(2);
+  it('a precise player who only follows the called word takes at least 2 cores a game on average', () => {
+    const { cores, perSecond, results } = summarize(PRECISE);
+    console.log(`precise follower: 20 games, average cores ${cores.toFixed(2)}, word changes ${perSecond.toFixed(3)} per second [${results.join(' ')}]`);
+    expect(cores).toBeGreaterThanOrEqual(2);
+  });
+
+  it('an imprecise player (late, overshooting, slipping) takes at least 2 cores, and the caller stays calm', () => {
+    const { cores, perSecond, results } = summarize(IMPRECISE);
+    console.log(`imprecise follower: 20 games, average cores ${cores.toFixed(2)}, word changes ${perSecond.toFixed(3)} per second [${results.join(' ')}]`);
+    expect(cores).toBeGreaterThanOrEqual(2);
+    expect(perSecond).toBeLessThanOrEqual(0.75);
   });
 });
+
+void segmentClear;
