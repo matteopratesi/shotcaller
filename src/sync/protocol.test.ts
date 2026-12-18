@@ -105,6 +105,13 @@ describe('parseMessage: numbers', () => {
     }
   });
 
+  it('accepts a very large title clock', () => {
+    for (const phaseTime of [1_000_001, 1e12]) {
+      const msg = parseMessage(withState({ phase: 'title', phaseTime })) as SnapshotMessage;
+      expect(msg.state.phaseTime).toBe(phaseTime);
+    }
+  });
+
   it('rejects values outside the allowed ranges', () => {
     expect(parseMessage(snapshot({ seq: -1 }))).toBeNull();
     expect(parseMessage(snapshot({ seq: 1.5 }))).toBeNull();

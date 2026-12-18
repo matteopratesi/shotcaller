@@ -98,7 +98,7 @@ export function parseState(value: unknown): GameState | null {
   if (!isInt(hits, 0, MAX_COUNTER)) return null;
   if (!inRange(invulnerableLeft, 0, INVULNERABILITY_SECONDS)) return null;
   if (!isInt(score, 0, MAX_COUNTER * 100)) return null;
-  if (!inRange(phaseTime, 0, MAX_COUNTER)) return null;
+  if (!inRange(phaseTime, 0, Number.MAX_VALUE)) return null;
   if (typeof released !== 'boolean') return null;
   const cores = parseCores(value['cores']);
   const drones = parseDrones(value['drones']);
