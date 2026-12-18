@@ -69,7 +69,7 @@ function movePlayer(x: number, y: number, input: InputState, dt: number): { x: n
 }
 
 /** Moves a drone along its closed path at constant speed. */
-function moveDrone(drone: Drone, path: readonly { x: number; y: number }[], dt: number): Drone {
+export function moveDrone(drone: Drone, path: readonly { x: number; y: number }[], dt: number): Drone {
   let { x, y, target } = drone;
   if (path.length === 0) return drone;
   let remaining = DRONE_SPEED * dt;
