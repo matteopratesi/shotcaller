@@ -41,11 +41,17 @@ export function text(
   c.fillText(value, x, y);
 }
 
-function drawTitle(c: CanvasRenderingContext2D, w: number, h: number): void {
+export interface RenderOptions {
+  /** Solo game: the title and the end screen say so. */
+  readonly solo?: boolean;
+}
+
+function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: boolean): void {
   const u = Math.min(w, h * 1.6) / 100;
   text(c, 'SHOTCALLER', w / 2, h * 0.4, u * 10, '#ffd34d', 'bold');
   text(c, 'One sees. One moves. Talk.', w / 2, h * 0.52, u * 3.2, '#d7dbe6');
-  text(c, 'Press an arrow key to start', w / 2, h * 0.65, u * 2.4, '#8a91a5');
+  if (solo) text(c, 'Solo mode: the caller tells you where to go', w / 2, h * 0.59, u * 2.2, '#4dffd0');
+  text(c, 'Press an arrow key to start', w / 2, h * 0.67, u * 2.4, '#8a91a5');
 }
 
 export function drawEnd(
@@ -54,10 +60,12 @@ export function drawEnd(
   w: number,
   h: number,
   showPrompt = true,
+  solo = false,
 ): void {
   const u = Math.min(w, h * 1.6) / 100;
   const taken = coresTaken(state);
   text(c, `Score ${state.score}`, w / 2, h * 0.25, u * 8, '#ffd34d', 'bold');
+  if (solo) text(c, 'Solo game', w / 2, h * 0.33, u * 2.6, '#4dffd0', 'bold');
   const lines = [
     `Cores ${taken}/${state.cores.length}`,
     `Seconds left ${Math.floor(state.timeLeft)}`,
@@ -130,15 +138,22 @@ function drawHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: nu
 }
 
 /** Draws the whole frame for the current state. Pure with respect to the game state. */
-export function render(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
+export function render(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  w: number,
+  h: number,
+  options: RenderOptions = {},
+): void {
+  const solo = options.solo === true;
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
   if (state.phase === 'title') {
-    drawTitle(c, w, h);
+    drawTitle(c, w, h, solo);
     return;
   }
   if (state.phase === 'end') {
-    drawEnd(c, state, w, h);
+    drawEnd(c, state, w, h, true, solo);
     return;
   }
   const view = fitView(w, h);
