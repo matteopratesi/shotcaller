@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-export type Role = 'player' | 'coach' | 'split' | 'solo';
+export type Role = 'player' | 'coach' | 'split' | 'solo' | 'board';
 
 export const DEFAULT_ROLE: Role = 'player';
 
 /** Reads the role from a URL query string (e.g. `?role=coach`); unknown or missing means `player`. */
 export function parseRole(search: string): Role {
   const value = new URLSearchParams(search).get('role');
-  if (value === 'player' || value === 'coach' || value === 'split' || value === 'solo') return value;
+  if (value === 'player' || value === 'coach' || value === 'split' || value === 'solo' || value === 'board') return value;
   return DEFAULT_ROLE;
 }
 

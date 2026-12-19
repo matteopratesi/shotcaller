@@ -171,5 +171,8 @@ export function step(state: GameState, input: InputState, dt: number): GameState
       if (pressed && released && phaseTime >= END_LOCK_SECONDS) return createState();
       return { ...state, phaseTime, released };
     }
+    case 'naming':
+      // Arrow keys do nothing here and the screen stays until the names are done.
+      return { ...state, phaseTime: state.phaseTime + safeDt };
   }
 }

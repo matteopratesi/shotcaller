@@ -10,6 +10,7 @@ import { DARK, drawEnd, drawPlayer, drawWorld, fitView, text, type View } from '
 import { drawNotice } from './notice';
 
 export const COACH_TITLE = 'Coach screen. You see everything. Guide the player with your voice.';
+export const COACH_NAMING = 'Type your names on the player keyboard';
 export const COACH_WAITING = 'Waiting for the player window…';
 
 /** Faint patrol routes, so the coach can warn about where drones will go. */
@@ -93,6 +94,11 @@ export function renderCoach(
   }
   if (state.phase === 'end') {
     drawEnd(c, state, w, h, false);
+    return;
+  }
+  if (state.phase === 'naming') {
+    drawEnd(c, state, w, h, false);
+    text(c, COACH_NAMING, w / 2, h * 0.82, u * 3, '#4dffd0', 'bold');
     return;
   }
   const view = fitView(w, h);

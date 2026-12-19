@@ -1,10 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EMPTY_HOLD, botStep, createBotMemory, type BotMemory, type WordHold } from './bot';
 import { advanceDemo, createDemo, type Demo } from './demo';
-import { createState, step, type GameState } from './game';
+import { coresTaken, createState, enterNaming, step, type GameState } from './game';
 import { createKeyboardInput } from './input/keyboard';
-import { drawDemoOverlay, drawNotice, render, renderCoach, renderSolo, renderSplit } from './render';
+import { drawDemoOverlay, drawNaming, drawNotice, render, renderCoach, renderSolo, renderSplit } from './render';
+import { createBoard, type BoardController } from './board';
 import { parseRole, parseSoak } from './role';
+import {
+  DEFAULT_LEVEL,
+  addScore,
+  browserStorage,
+  createNaming,
+  createScoreId,
+  entersTopToday,
+  loadScores,
+  localDay,
+  namingFinished,
+  namingKey,
+  placeToday,
+  tickNaming,
+  type Mode,
+  type NamingState,
+} from './scores';
 import { SOAK_SPEED, createFrameMeter } from './soak';
 import {
   createBroadcastTransport,
@@ -47,7 +64,11 @@ function openTransport(): Transport | null {
 }
 
 const windowId = createWindowId();
-const keyboard = role === 'coach' ? null : createKeyboardInput();
+const keyboard = role === 'coach' || role === 'board' ? null : createKeyboardInput();
+const storage = browserStorage();
+const gameMode: Mode = role === 'solo' ? 'solo' : 'duo';
+const board: BoardController | null =
+  role === 'board' ? createBoard(canvas, storage, () => Date.now()) : null;
 // The accelerated soak run stays off the channel: a coach window must keep following the real game.
 const playerTransport = role === 'player' && !soak ? openTransport() : null;
 const playerLink: PlayerLink | null =
@@ -55,7 +76,7 @@ const playerLink: PlayerLink | null =
 const coachTransport = role === 'coach' ? openTransport() : null;
 const coachLink: CoachLink | null =
   coachTransport === null ? null : createCoachLink(coachTransport, windowId, () => performance.now());
-const coachButton = role === 'player' ? createCoachButton() : null;
+const coachButton = role === 'player' && !soak ? createCoachButton() : null;
 // Split mode feeds the coach logic from the local state, with no channel involved.
 const localTracker = role === 'split' ? createCoachTracker() : null;
 
@@ -70,6 +91,11 @@ let gamesPlayed = 0;
 let localSeq = 0;
 let focused = document.hasFocus();
 let coachKeyWarningUntil = 0;
+// Names are asked only after a real game (never the demo, never the endless run) that earned a place.
+let namingEntry: NamingState | null = null;
+let namingPending = false;
+let namingSaved = false;
+let placeText: string | null = null;
 
 function resize(): void {
   const dpr = window.devicePixelRatio || 1;
@@ -85,7 +111,15 @@ const onBlur = (): void => {
 const onCoachKey = (e: KeyboardEvent): void => {
   if (e.key.startsWith('Arrow')) coachKeyWarningUntil = performance.now() + COACH_KEY_WARNING_MS;
 };
+const onNameKey = (e: KeyboardEvent): void => {
+  if (namingEntry === null || state.phase !== 'naming') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  namingEntry = namingKey(namingEntry, e.key);
+  saveNamesOnce();
+};
 window.addEventListener('resize', resize);
+if (keyboard !== null && !soak) window.addEventListener('keydown', onNameKey);
 window.addEventListener('focus', onFocus);
 window.addEventListener('blur', onBlur);
 if (role === 'coach') window.addEventListener('keydown', onCoachKey);
@@ -94,6 +128,53 @@ resize();
 let last = performance.now();
 let accumulator = 0;
 let frameId = 0;
+
+/** Back to a clean title: nothing of the previous game is left. */
+function resetToTitle(): void {
+  state = createState();
+  demo = createDemo();
+  soloMemory = createBotMemory();
+  wordHold = EMPTY_HOLD;
+  namingEntry = null;
+  namingPending = false;
+  namingSaved = false;
+  placeText = null;
+  coachKeyWarningUntil = 0;
+}
+
+/** Writes the score once, as soon as the names are complete. */
+function saveNamesOnce(): void {
+  if (namingEntry === null || namingEntry.stage !== 'saved' || namingSaved) return;
+  namingSaved = true;
+  const now = Date.now();
+  const day = localDay(now);
+  const id = createScoreId();
+  const saved = addScore(storage, {
+    id,
+    mode: namingEntry.mode,
+    level: DEFAULT_LEVEL,
+    player: namingEntry.player,
+    coach: namingEntry.coach,
+    score: state.score,
+    cores: coresTaken(state),
+    secondsLeft: Math.floor(state.timeLeft),
+    hits: state.hits,
+    day,
+    at: now,
+  });
+  const place = saved === null ? null : placeToday(saved, id, day);
+  placeText = place === null ? 'Not saved' : `#${place} today`;
+}
+
+/** Does this finished game earn a name entry? Only real games with points in today's top 10. */
+function earnsNames(finished: GameState, wasDemo: boolean): boolean {
+  if (wasDemo || soak || storage === null || finished.score <= 0) return false;
+  return entersTopToday(
+    loadScores(storage),
+    { mode: gameMode, level: DEFAULT_LEVEL, score: finished.score, secondsLeft: Math.floor(finished.timeLeft) },
+    localDay(Date.now()),
+  );
+}
 
 function advance(): void {
   if (keyboard === null) return;
@@ -104,7 +185,22 @@ function advance(): void {
     demo = frame.demo;
     const before = frame.state.phase;
     state = step(frame.state, frame.input, STEP_SECONDS);
-    if (before === 'playing' && state.phase === 'end') gamesPlayed += 1;
+    if (before === 'playing' && state.phase === 'end') {
+      gamesPlayed += 1;
+      namingPending = earnsNames(state, frame.demo.active);
+    }
+    if (before === 'end' && state.phase === 'title' && namingPending) {
+      state = enterNaming(frame.state);
+      namingEntry = createNaming(gameMode);
+      namingPending = false;
+      namingSaved = false;
+      placeText = null;
+    }
+    if (state.phase === 'naming' && namingEntry !== null) {
+      namingEntry = tickNaming(namingEntry, STEP_SECONDS);
+      saveNamesOnce();
+      if (namingFinished(namingEntry)) resetToTitle();
+    }
     if (role === 'solo') {
       if (demo.active) {
         wordHold = state.phase === 'playing' ? demo.memory.hold : EMPTY_HOLD;
@@ -127,7 +223,9 @@ function frame(now: number): void {
   advance();
   const w = canvas.width;
   const h = canvas.height;
-  if (role === 'coach') {
+  if (role === 'board') {
+    board?.draw(ctx, w, h, Date.now());
+  } else if (role === 'coach') {
     const view = coachLink?.view(now) ?? { state: null, trail: [] };
     renderCoach(ctx, view.state, view.trail, w, h);
     if (now < coachKeyWarningUntil && focused) drawNotice(ctx, KEYBOARD_ON_COACH, w, h);
@@ -139,6 +237,7 @@ function frame(now: number): void {
     const view = localTracker.view(now);
     renderSplit(ctx, state, view.trail, w, h, (c, bw, bh) => {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
+      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, bw, bh);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
     });
   } else {
@@ -148,6 +247,7 @@ function frame(now: number): void {
       render(ctx, state, w, h);
       if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
     }
+    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, w, h);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
     coachButton?.setVisible(state.phase === 'title');
   }
@@ -160,6 +260,7 @@ frameId = requestAnimationFrame(frame);
 function dispose(): void {
   cancelAnimationFrame(frameId);
   keyboard?.dispose();
+  board?.dispose();
   playerLink?.dispose();
   coachLink?.dispose();
   coachButton?.dispose();
@@ -168,6 +269,7 @@ function dispose(): void {
   window.removeEventListener('focus', onFocus);
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('keydown', onCoachKey);
+  window.removeEventListener('keydown', onNameKey);
 }
 
 if (import.meta.hot) {

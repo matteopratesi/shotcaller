@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { parseRole, parseSoak } from './role';
 
 describe('parseRole', () => {
-  it('accepts the four known roles', () => {
+  it('accepts the five known roles', () => {
     expect(parseRole('?role=player')).toBe('player');
     expect(parseRole('?role=coach')).toBe('coach');
     expect(parseRole('?role=split')).toBe('split');
     expect(parseRole('?role=solo')).toBe('solo');
+    expect(parseRole('?role=board')).toBe('board');
   });
 
   it('defaults to player without a parameter', () => {

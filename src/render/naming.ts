@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+import type { NamingState } from '../scores';
+import { text } from './draw';
+
+export const PLAYER_PROMPT = 'PLAYER NAME';
+export const COACH_PROMPT = 'COACH NAME';
+export const NAMING_HINT = 'Enter: confirm   Esc: skip';
+
+/** Label above the field for the current stage. */
+export function namingLabel(naming: NamingState): string {
+  return naming.stage === 'coach' ? COACH_PROMPT : PLAYER_PROMPT;
+}
+
+/**
+ * Name entry over the end screen. `place` is the text shown once saved ("#3 today").
+ * The cursor blinks from the idle time of the entry, so no clock is read here.
+ */
+export function drawNaming(
+  c: CanvasRenderingContext2D,
+  naming: NamingState,
+  place: string | null,
+  w: number,
+  h: number,
+): void {
+  const u = Math.min(w, h * 1.6) / 100;
+  c.fillStyle = 'rgba(11, 13, 18, 0.9)';
+  c.fillRect(0, 0, w, h);
+  if (naming.stage === 'saved') {
+    text(c, 'SAVED', w / 2, h * 0.38, u * 4, '#4dffd0', 'bold');
+    if (place !== null) text(c, place, w / 2, h * 0.52, u * 10, '#ffd34d', 'bold');
+    return;
+  }
+  text(c, namingLabel(naming), w / 2, h * 0.3, u * 4.5, '#4dffd0', 'bold');
+  const cursor = Math.floor(naming.idle * 2) % 2 === 0 ? '_' : ' ';
+  text(c, `${naming.text}${cursor}`, w / 2, h * 0.5, u * 9, '#ffd34d', 'bold');
+  text(c, NAMING_HINT, w / 2, h * 0.7, u * 2.4, '#8a91a5');
+}

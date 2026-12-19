@@ -13,7 +13,7 @@ import {
   TIME_BONUS_PER_SECOND,
 } from './config';
 import { ROUND_MAP } from './maps';
-import { coresTaken, createState, startRound } from './state';
+import { coresTaken, createState, enterNaming, startRound } from './state';
 import { step } from './step';
 import { NO_INPUT, type GameState, type InputState } from './types';
 
@@ -316,6 +316,24 @@ describe('end of round and score', () => {
   it('keeps the round state on the end screen', () => {
     const s = step({ ...droneOnPlayer(calm({ timeLeft: 3 })), hits: 2 }, NO_INPUT, DT);
     expect(s.hits).toBe(3);
+  });
+});
+
+describe('naming phase', () => {
+  const naming = enterNaming({ ...startRound(), phase: 'end', score: 3000 });
+
+  it('keeps the results and resets the phase clock', () => {
+    expect(naming.phase).toBe('naming');
+    expect(naming.score).toBe(3000);
+    expect(naming.phaseTime).toBe(0);
+  });
+
+  it('ignores arrow keys and never returns to the title by itself', () => {
+    let s = naming;
+    for (let i = 0; i < 60 * 120; i++) s = step(s, press({ left: true, up: true }), DT);
+    expect(s.phase).toBe('naming');
+    expect(s.x).toBe(naming.x);
+    expect(s.score).toBe(3000);
   });
 });
 
