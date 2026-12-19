@@ -1,7 +1,7 @@
 # Shotcaller
 
 A cooperative mini game for an esports booth: one player moves in a dark map and sees only a circle of light, while the coach sees the whole map in another window and guides by voice. *One sees. One moves. Talk.*
-Today there is one playable round with the circle of light around the player, a coach window that mirrors the game live through `BroadcastChannel`, a `split` mode that shows both views in one window, a `solo` mode where an automatic caller plays the coach, and a demo that plays by itself on the title screen.
+Today there is one playable round with the circle of light around the player, a coach window that mirrors the game live through `BroadcastChannel`, a `split` mode that shows both views in one window, a `solo` mode where an automatic caller plays the coach, a demo that plays by itself on the title screen, and a leaderboard with names, saved in the browser and shown in a `board` window.
 
 ## Getting started
 
@@ -15,11 +15,12 @@ After the round, press an arrow key again (or wait) to return to the title; a ke
 
 ## Roles
 
-The role is chosen by the URL: `index.html?role=player|coach|split|solo`. Without the parameter, or with an unknown value, the page is a `player`.
+The role is chosen by the URL: `index.html?role=player|coach|split|solo|board`. Without the parameter, or with an unknown value, the page is a `player`.
 
 - **`player`** (default): plays the round and is the authority on the game state. It sends a snapshot of the state 30 times per second. On the title screen, the **Open coach window** button opens `?role=coach` in a popup; drag that window to the second screen, then click the player window to give it the keyboard back. If the browser blocks the popup, the page switches to `split` by itself.
 - **`coach`**: has no game state of its own and draws the last snapshot received: the whole map without darkness, the drone routes, the player's trail of the last 3 seconds, the outline of the circle of light, timer, cores and score. If no snapshot arrives for 2 seconds (for example the player window is closed) it shows "Waiting for the player window…" and resumes by itself when a player window comes back. With two player windows open, the coach follows the first one it hears and changes only if that one is silent for 2 seconds. Several coach windows can be open at once.
 - **`solo`**: one window and no coach, for a player who is alone. See [Solo mode](#solo-mode).
+- **`board`**: the leaderboard for a third screen. See [Leaderboard](#leaderboard).
 - **`split`**: one window, the player view on the left and the coach view on the right, both drawn from the same local state without `BroadcastChannel`. Use it when there is only one screen, or for the judges.
 
 Arrow keys go only to the window that has the keyboard focus and are never forwarded. A player window without focus shows "Click here to play"; a coach window that receives an arrow key says that the keyboard is on the coach window.
@@ -29,6 +30,20 @@ The windows must belong to the same browser (same profile): `BroadcastChannel` d
 ## Solo mode
 
 Open `index.html?role=solo`, or press **Play solo** on the title of the player window (next to **Open coach window**). During the round the window is split in two. On the left is the player's view, the dark map with the circle of light, with nothing drawn over it. On the right is a fixed panel, 22% of the window wide, never narrower than 220 CSS pixels and never wider than half of the window (so the map stays visible in a narrow window), with a thin line between it and the map. From the top it shows a small `SOLO` label, the timer, the cores taken, and in the middle what the automatic caller says: `LEFT`, `RIGHT`, `UP` or `DOWN` with an arrow, `WAIT` at the last place where stopping is still safe before a drone crosses the way (a direction away from the drone, shown at once, only when stopping is not enough), `GO` when the way is free again. In the demo the bottom of the panel reads "DEMO" and "Press an arrow key to play". Each direction stays on screen at least 0.8 seconds, and `WAIT` shows at once. The title and the end screen use the whole window. The caller knows only what a coach would see (the game state), and the end screen says that it was a solo game.
+
+## Names and leaderboard
+
+After a real game (not the demo, not the endless run) with more than 0 points that enters today's top 10 of its mode, the end screen is followed by the name entry in the player window: first **PLAYER NAME**, then **COACH NAME** (solo asks only the first). Type letters, digits, space and hyphen (capitals, at most 10 characters); Backspace deletes, Enter confirms, Esc skips and saves `???`. Arrow keys do nothing there and the screen does not return to the title by itself. After 30 seconds without a key what is typed is saved (an empty name becomes `???`). Then the place ("#3 today") is shown for 3 seconds and the title comes back clean: no trail, no half-typed names, no notices. The coach window shows the summary of the game and "Type your names on the player keyboard". The demo restarts after 20 seconds of title, as before. A game with 0 points, or one that does not enter the top 10, saves nothing and asks nothing.
+
+### The board window
+
+Open `index.html?role=board`, or press **Open leaderboard** on the title of the player window (if the browser blocks the popup, a line says to open `?role=board` by hand). To use it on a third screen, open that address in a window of the same browser and profile as the player, drag the window to the third screen and make it full screen (F11). It shows today's top 10 and the all-time top 10 of the two-player mode, and a smaller all-time top 5 of solo. A row reads `#1  LUCA & MARA  3,850  3/3` (place, names, points, cores). A score just saved is highlighted for 10 seconds. The board updates by itself when another window changes the archive (the `storage` event), with no reload. With no scores it says "No scores yet. Be the first!".
+
+To delete a row (operator): click the row to select it, press Delete or Backspace to remove it from the archive, Esc to deselect. There is no confirmation.
+
+### Where the data is
+
+Scores are saved only in this browser, on this PC, in `localStorage` under the key `shotcaller-scores-v1`: a JSON array of at most 500 entries (the lowest are dropped first), each with `id`, `mode` (`duo` or `solo`), `level` (`normal`), `player`, `coach` (empty in solo), `score`, `cores`, `secondsLeft`, `hits`, `day` (local `YYYY-MM-DD`) and `at` (milliseconds). Ties are broken by more seconds left, then by the older score. Every entry is validated when read: invalid ones are ignored and a broken JSON counts as an empty archive. If `localStorage` is missing or full the game goes on without saving, and without asking for names. Clearing the site data of the browser clears the leaderboard.
 
 ## Demo
 
