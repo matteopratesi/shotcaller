@@ -212,3 +212,17 @@ export function playBot(start: GameState, index: number): BotReport {
   return { cores: coresTaken(state), hits: state.hits, longestStill: still.longest(), ended: state.phase !== 'playing' };
 }
 
+
+/** Number of maps per level: 20 in `npm test`, `SOAK_GAMES` (1 to `SOAK_GAMES`) when the variable is set. */
+export function mapCount(): number {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  const value = Number(env?.SOAK_GAMES);
+  return Number.isInteger(value) && value > 0 ? value : 20;
+}
+
+/** True when `SOAK_GAMES` is set to a whole number above zero. */
+export function isSoak(): boolean {
+  const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+  const value = Number(env?.SOAK_GAMES);
+  return Number.isInteger(value) && value > 0;
+}
