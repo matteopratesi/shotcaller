@@ -64,13 +64,36 @@ export function cellCost(grid: Grid, cell: number): number {
   return 1 + WALL_WEIGHT * near * near + swept;
 }
 
+const reaches = new WeakMap<Grid, readonly number[]>();
+
+/**
+ * How far from the center of each core a cell may be and still be a target: `TARGET_RADIUS`, or
+ * the distance of the closest free cell that can take the core when none is that close (a coarse
+ * grid, or a generated map).
+ */
+function targetReach(grid: Grid): readonly number[] {
+  const known = reaches.get(grid);
+  if (known !== undefined) return known;
+  const closest = grid.cores.map(() => Infinity);
+  for (let cell = 0; cell < grid.cols * grid.rows; cell++) {
+    const core = grid.coreAt[cell] ?? -1;
+    const center = grid.cores[core];
+    if (grid.free[cell] !== 1 || center === undefined) continue;
+    const c = cellCenter(grid, cell);
+    closest[core] = Math.min(closest[core] ?? Infinity, Math.hypot(c.x - center.x, c.y - center.y));
+  }
+  const reach = closest.map((d) => Math.max(TARGET_RADIUS, d) + 1e-9);
+  reaches.set(grid, reach);
+  return reach;
+}
+
 /** True when the cell is a target: close to the center of a core not yet taken. */
 function isTargetCell(grid: Grid, cell: number, taken: readonly boolean[]): boolean {
   const core = grid.coreAt[cell] ?? -1;
   if (grid.free[cell] !== 1 || core < 0 || taken[core] === true) return false;
   const center = grid.cores[core];
   const c = cellCenter(grid, cell);
-  return center !== undefined && Math.hypot(c.x - center.x, c.y - center.y) <= TARGET_RADIUS;
+  return center !== undefined && Math.hypot(c.x - center.x, c.y - center.y) <= (targetReach(grid)[core] ?? TARGET_RADIUS);
 }
 
 /** Binary min-heap of (cell, cost) pairs with lazy deletion. */
@@ -233,10 +256,10 @@ export function findRoute(
 
 /** Direction of the move between two adjacent cells. */
 export function stepDirection(grid: Grid, from: number, to: number): Direction {
-  const d = to - from;
-  if (d === 1) return 'right';
-  if (d === -1) return 'left';
-  return d === grid.cols ? 'down' : 'up';
+  const fromRow = Math.floor(from / grid.cols);
+  const toRow = Math.floor(to / grid.cols);
+  if (toRow === fromRow) return to > from ? 'right' : 'left';
+  return toRow > fromRow ? 'down' : 'up';
 }
 
 /** Where the player is on the route and what to press; null at the end or without a route. */

@@ -12,7 +12,7 @@ import {
 } from '../game';
 import { botStep, createBotMemory, REPLANS_PER_SECOND } from './bot';
 import { advise, type CallWord } from './caller';
-import { ROUND_GRID, cellCenter, cellIndexAt } from './grid';
+import { ROUND_GRID, cellCenter, cellIndexAt, type Grid } from './grid';
 import { WALL_RANGE, findRoute, heading, stepDirection } from './route';
 
 const DT = 1 / 60;
@@ -245,4 +245,17 @@ describe('bot', () => {
     }
     expect(state.cores.some(Boolean)).toBe(true);
   });
+
+describe('stepDirection', () => {
+  it('tells horizontal from vertical steps by row and column, also in a grid of one column', () => {
+    const column = { cols: 1, rows: 5 } as unknown as Grid;
+    expect(stepDirection(column, 1, 2)).toBe('down');
+    expect(stepDirection(column, 2, 1)).toBe('up');
+    const wide = { cols: 4, rows: 4 } as unknown as Grid;
+    expect(stepDirection(wide, 5, 6)).toBe('right');
+    expect(stepDirection(wide, 6, 5)).toBe('left');
+    expect(stepDirection(wide, 5, 9)).toBe('down');
+    expect(stepDirection(wide, 9, 5)).toBe('up');
+  });
+});
 });

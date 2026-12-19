@@ -11,7 +11,6 @@ export const CORNER_ZONE = 60;
 export const OFF_ROUTE_DISTANCE = 100;
 /** Extra room kept around the player square when a leg is checked against the walls. */
 const LEG_MARGIN = 8;
-const SAMPLE_STEP = 2;
 
 /** A straight stretch of the route, along one axis. */
 export interface Leg {
@@ -63,13 +62,34 @@ function squareFree(map: GameMap, x: number, y: number, margin: number): boolean
 /** True when the player square can slide straight from `a` to `b` without touching a wall. */
 export function segmentClear(a: Vec, b: Vec, map: GameMap = ROUND_MAP, margin: number = LEG_MARGIN): boolean {
   if (Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9) return alignedClear(a, b, map, margin);
-  const length = Math.hypot(b.x - a.x, b.y - a.y);
-  const n = Math.max(1, Math.ceil(length / SAMPLE_STEP));
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    if (!squareFree(map, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, margin)) return false;
+  const half = PLAYER_SIZE / 2;
+  if (a.x < half || a.x > map.width - half || a.y < half || a.y > map.height - half) return false;
+  if (b.x < half || b.x > map.width - half || b.y < half || b.y > map.height - half) return false;
+  const reach = (PLAYER_SIZE + margin) / 2;
+  return !map.walls.some((wall) =>
+    crossesBox(a, b, wall.x - reach, wall.y - reach, wall.x + wall.w + reach, wall.y + wall.h + reach),
+  );
+}
+
+/** True when the segment from `a` to `b` goes through the inside of the box; touching its border does not count. */
+function crossesBox(a: Vec, b: Vec, left: number, top: number, right: number, bottom: number): boolean {
+  let enter = 0;
+  let leave = 1;
+  const axes: readonly (readonly [number, number, number, number])[] = [
+    [a.x, b.x - a.x, left, right],
+    [a.y, b.y - a.y, top, bottom],
+  ];
+  for (const [from, delta, low, high] of axes) {
+    if (Math.abs(delta) < 1e-12) {
+      if (from <= low || from >= high) return false;
+      continue;
+    }
+    const t1 = (low - from) / delta;
+    const t2 = (high - from) / delta;
+    enter = Math.max(enter, Math.min(t1, t2));
+    leave = Math.min(leave, Math.max(t1, t2));
   }
-  return true;
+  return enter < leave - 1e-9;
 }
 
 /** Exact for a segment along an axis: the square sweeps a rectangle, checked against the walls. */
@@ -333,11 +353,12 @@ export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap = ROUND_MA
   const second = legs[1];
   if (first === undefined || second === undefined || first.length >= HOP_MAX) return legs;
   const u = UNIT[second.dir];
-  const reach = Math.min(second.length, HOP_MAX);
-  if (!segmentClear(p, { x: p.x + u.x * reach, y: p.y + u.y * reach }, map, 0)) return legs;
   const lastLeg = legs[legs.length - 1] === second;
   if (wordOf(p, second.to) !== second.dir || lengthOf(p, second.to) < 1) return legs;
   if (!skewOk(p, second.to, lastLeg ? MAX_FINAL_SKEW : MAX_SKEW)) return legs;
+  const reach = axisLength(p, second.to);
+  if (!segmentClear(p, { x: p.x + u.x * reach, y: p.y + u.y * reach }, map, 0)) return legs;
+  if (!segmentClear(p, second.to, map, 0)) return legs;
   return [{ ...second, from: p, length: lengthOf(p, second.to) }, ...legs.slice(2)];
 }
 

@@ -30,7 +30,7 @@ import {
   type WordHold,
 } from './caller';
 import { droneTimeline, followAct, gapTo, holdAct, simulate } from './sim';
-import { ROUND_GRID, cellCenter, isSwept } from './grid';
+import { ROUND_GRID, buildGrid, cellCenter, isSwept } from './grid';
 import { MIN_LEG, legTurnSucceeds, legUnit, segmentClear, withoutHop, type Leg } from './legs';
 import { findRoute, type Direction, type Route } from './route';
 import { oppositeOf } from './legs';
@@ -200,6 +200,35 @@ describe('routes off the drone lanes', () => {
     expect(legs.length).toBe(route.legs.length - 1);
     expect(legs[0]?.from).toEqual(there);
     expect(withoutHop(route.legs, there)).toBe(route.legs.length > 0 && first.length >= 100 ? route.legs : withoutHop(route.legs, there));
+  });
+});
+
+describe('leg checks', () => {
+  it('keeps the first leg when the second one meets a wall before its end', () => {
+    const hop: Leg = { from: { x: 500, y: 805 }, to: { x: 500, y: 845 }, dir: 'down', length: 40 };
+    const second: Leg = { from: { x: 500, y: 845 }, to: { x: 740, y: 845 }, dir: 'right', length: 240 };
+    const third: Leg = { from: { x: 740, y: 845 }, to: { x: 740, y: 945 }, dir: 'down', length: 100 };
+    const legs = [hop, second, third];
+    expect(withoutHop(legs, { x: 500, y: 805 })).toBe(legs);
+  });
+
+  it('checks a short oblique segment against the whole walls, not only its ends', () => {
+    const map = { ...ROUND_MAP, walls: [{ x: 100, y: 100, w: 100, h: 100 }] };
+    // The wall grown by half the player is x and y from 84 to 216: the segment clips its corner (216, 84).
+    expect(segmentClear({ x: 215.6, y: 83.9 }, { x: 216.1, y: 84.4 }, map, 0)).toBe(false);
+    // Touching the border without going in is allowed.
+    expect(segmentClear({ x: 216, y: 150 }, { x: 216.5, y: 151 }, map, 0)).toBe(true);
+    expect(segmentClear({ x: 216, y: 150 }, { x: 215.5, y: 151 }, map, 0)).toBe(false);
+  });
+
+  it('finds a route to a core when no cell of a coarse grid is within 10 units of its center', () => {
+    const grid = buildGrid(ROUND_MAP, 20);
+    const core = ROUND_MAP.cores.findIndex((c) => c.x === 420 && c.y === 500);
+    expect(core).toBeGreaterThanOrEqual(0);
+    const taken = ROUND_MAP.cores.map((_, i) => i !== core);
+    const route = findRoute(grid, 80, 80, taken);
+    expect(route).not.toBeNull();
+    expect(route?.core).toBe(core);
   });
 });
 
