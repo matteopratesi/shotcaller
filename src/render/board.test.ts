@@ -1,7 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 import type { Score } from '../scores';
-import { boardLayout, rowAt } from './board';
+import { BOARD_HINT, boardLayout, drawBoard, rowAt } from './board';
+
+/** A canvas context that records the text drawn on it. */
+function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
+  const texts: string[] = [];
+  const c = new Proxy({} as Record<string, unknown>, {
+    get: (target, key) => {
+      if (key === 'fillText') return (value: string) => texts.push(value);
+      if (key === 'measureText') return (value: string) => ({ width: value.length * 10 });
+      if (typeof key === 'string' && key in target) return target[key];
+      return () => undefined;
+    },
+    set: (target, key, value) => {
+      target[String(key)] = value;
+      return true;
+    },
+  });
+  return { c: c as unknown as CanvasRenderingContext2D, texts };
+}
 
 function make(id: string, score: number): Score {
   return {
@@ -18,6 +36,22 @@ function make(id: string, score: number): Score {
     at: 1,
   };
 }
+
+describe('board hint', () => {
+  const lists = { level: 'normal' as const, today: [make('t1', 3000)], all: [], solo: [] };
+
+  it('is not drawn when the board is not editable', () => {
+    const { c, texts } = recorder();
+    drawBoard(c, lists, new Set(), null, 1920, 1080, false);
+    expect(texts).not.toContain(BOARD_HINT);
+  });
+
+  it('is drawn when the board is editable', () => {
+    const { c, texts } = recorder();
+    drawBoard(c, lists, new Set(), null, 1920, 1080, true);
+    expect(texts).toContain(BOARD_HINT);
+  });
+});
 
 describe('board layout', () => {
   const lists = {

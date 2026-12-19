@@ -58,7 +58,7 @@ After a real game (not the demo, not the endless run) with more than 0 points th
 
 Open `index.html?role=board`, or press **Open leaderboard** on the title of the player window (if the browser blocks the popup, a line says to open `?role=board` by hand). To use it on a third screen, open that address in a window of the same browser and profile as the player, drag the window to the third screen and make it full screen (F11). It shows one level at a time, in turn every 10 seconds, with the level name under the title: today's top 10 and the all-time top 10 of the two-player mode for that level, and a smaller all-time top 5 of solo. The board jumps to the level of a new score. `?level=easy|normal|hard|death` keeps it on one level. A row reads `#1  LUCA & MARA  3,850  3/3` (place, names, points, cores). A score just saved is highlighted for 10 seconds. The board updates by itself when another window changes the archive (the `storage` event), with no reload. With no scores it says "No scores yet. Be the first!".
 
-To delete a row (operator), the board must be opened with `?role=board&edit=1`: click the row to select it, press Delete or Backspace to remove it from the archive, Esc to deselect. There is no confirmation. The **Open leaderboard** button of the title opens the board without `edit`, so there clicks and keys delete nothing.
+To delete a row (operator), the board must be opened with `?role=board&edit=1`: click the row to select it, press Delete or Backspace to remove it from the archive, Esc to deselect. The help line at the bottom of the board appears only with `edit=1`. There is no confirmation. The **Open leaderboard** button of the title opens the board without `edit`, so there clicks and keys delete nothing.
 
 ### Where the data is
 

@@ -123,7 +123,7 @@ export function createBoard(
       }
       for (const [id, until] of highlights) if (now >= until) highlights.delete(id);
       drawn = listsFor(scores, localDay(clock()), level);
-      drawBoard(c, drawn, new Set(highlights.keys()), selected, w, h);
+      drawBoard(c, drawn, new Set(highlights.keys()), selected, w, h, editable);
     },
     dispose: () => {
       target.removeEventListener('storage', onStorage);

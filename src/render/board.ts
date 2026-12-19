@@ -104,6 +104,7 @@ export function drawBoard(
   selected: string | null,
   w: number,
   h: number,
+  editable: boolean,
 ): void {
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
@@ -137,5 +138,5 @@ export function drawBoard(
     c.textBaseline = 'middle';
     c.fillText(label, row.x + row.width * 0.02, row.y + row.height * 0.46);
   }
-  text(c, BOARD_HINT, w * 0.75, h * 0.93, u * 1.4, '#5b6a8f');
+  if (editable) text(c, BOARD_HINT, w * 0.75, h * 0.93, u * 1.4, '#5b6a8f');
 }
