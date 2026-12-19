@@ -99,4 +99,14 @@ describe('simulate', () => {
     expect(simulate(state, acts, { legs: [], index: 0 }, timeline, 0).hitAt).toBeCloseTo(1, 0);
     expect(simulate(state, acts, { legs: [], index: 0 }, timeline, 0, 1.5).hitAt).toBe(Infinity);
   });
+
+  it('sees a drone that touches the player between two samples', () => {
+    // The drone dips 3.5 units towards the player and back within one sample: gap 2 at both samples.
+    const dip = (t: number) => 536 - 140 * Math.max(0, Math.min(t, 0.05 - t));
+    const timeline = { count: 1, at: (_i: number, t: number) => ({ x: t >= 0.05 ? 536 : dip(t), y: 500 }) };
+    const state = withDrone2(500, 500, 536, 500, 0);
+    const result = simulate({ x: state.x, y: state.y }, [holdAct(null, 0.1)], { legs: [], index: 0 }, timeline, 0);
+    expect(result.hitAt).toBeLessThan(0.05);
+    expect(result.minGap).toBeLessThan(0);
+  });
 });

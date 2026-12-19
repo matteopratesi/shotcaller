@@ -470,7 +470,7 @@ function escapePlan(scene: Scene, dir: Direction, reaction: (r: number) => numbe
  * player and not blocked by a wall, the one that loses the least way; else the ones safe for a
  * quick player; else whatever is hit the latest of an escape, `go` and `wait`.
  */
-function chooseEscape(scene: Scene, grid: Grid, route: Route): Escape {
+function chooseEscape(scene: Scene, grid: Grid, route: Route, suppressWait = false): Escape {
   const turn = turnReaction(scene.model);
   const mid = afterGoingOn(scene, turn);
   const open: { dir: Direction; progress: number }[] = [];
@@ -502,7 +502,7 @@ function chooseEscape(scene: Scene, grid: Grid, route: Route): Escape {
   let best: CallWord = 'wait';
   let bestHit = simulate(scene.here, [followAct(stopReaction(scene.model)), holdAct(null, STILL_SECONDS)], context, scene.timeline, 0, scene.immune).hitAt;
   const goHit = simulate(scene.here, [followAct(STILL_SECONDS + 0.5)], context, scene.timeline, 0, scene.immune).hitAt;
-  if (goHit > bestHit) {
+  if (suppressWait || goHit > bestHit) {
     best = 'go';
     bestHit = goHit;
   }
@@ -540,7 +540,7 @@ function decideOnRoute(scene: Scene, grid: Grid, route: Route, suppressWait: boo
   if (routeIsClear(scene)) return KEEP_ROUTE;
   if (canGoOnThenStop(scene)) return KEEP_ROUTE;
   if (!suppressWait && canStopNow(scene)) return START_WAIT;
-  return fromEscape(chooseEscape(scene, grid, route).word);
+  return fromEscape(chooseEscape(scene, grid, route, suppressWait).word);
 }
 
 /** The decision while waiting: go when the way is free, stay while standing is safe, else escape. */
@@ -554,7 +554,7 @@ function decideWhileWaiting(scene: Scene, grid: Grid, route: Route, memory: Call
   if (readyToGo && waited >= MIN_WAIT_BEFORE_GO && isSafe(scene, plan, STOP_MARGIN)) return go;
   if (readyToGo && memory.modeAge >= PATIENT_SECONDS && simulate(scene.here, plan(0), contextOf(scene), scene.timeline, ROUTE_MARGIN, scene.immune).hitAt === Infinity) return go;
   if (canStayStill(scene)) return stay;
-  return fromEscape(chooseEscape(scene, grid, route).word);
+  return fromEscape(chooseEscape(scene, grid, route, suppressWait).word);
 }
 
 /** Where, along the leg, the caller calls the turn at its end, in units from the start of the leg. */

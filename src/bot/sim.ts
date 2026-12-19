@@ -17,6 +17,8 @@ import type { Direction } from './route';
 export const SIM_STEP = 0.05;
 /** Seconds a player waits at a wall, after reaching it, before turning. */
 export const WALL_LATE = 0.12;
+/** Seconds per step of the game: a touch between two samples is looked for at these. */
+const GAME_STEP = 1 / 60;
 
 /** Where each drone is at any instant ahead, worked out from its patrol and not step by step. */
 export interface DroneTimeline {
@@ -201,19 +203,39 @@ export function simulate(
   let minGap = Infinity;
   const follow: Follow = { index: context.index, blocked: 0 };
   const late: Late = { index: context.index, seconds: context.firstTurnLate ?? 0 };
-  const look = (): void => {
-    if (time < immune - 1e-9) return;
+  let gaps: number[] = [];
+  /** Looks at the sample, and at the game steps since the previous one, where a touch could hide. */
+  const look = (from: Vec | null, since: number): void => {
+    const counted = time >= immune - 1e-9;
+    const dt = time - since;
+    const reach = (PLAYER_SPEED + DRONE_SPEED) * dt;
+    const now: number[] = [];
     for (let i = 0; i < timeline.count; i++) {
       const gap = gapTo(p, timeline.at(i, time));
+      now.push(gap);
+      if (!counted) continue;
+      const before = gaps[i];
+      if (from !== null && before !== undefined && dt > GAME_STEP + 1e-9 && Math.min(before, gap) < Math.max(margin, minGap) + reach) {
+        for (let t = since + GAME_STEP; t < time - 1e-9; t += GAME_STEP) {
+          if (t < immune - 1e-9) continue;
+          const f = (t - since) / dt;
+          const between = gapTo({ x: from.x + (p.x - from.x) * f, y: from.y + (p.y - from.y) * f }, timeline.at(i, t));
+          if (between < minGap) minGap = between;
+          if (between < margin && t < hitAt) hitAt = t;
+        }
+      }
       if (gap < minGap) minGap = gap;
       if (gap < margin && hitAt === Infinity) hitAt = time;
     }
+    gaps = now;
   };
-  look();
+  look(null, 0);
   for (const act of acts) {
     let left = act.seconds;
     while (left > 1e-9) {
       const dt = Math.min(SIM_STEP, left);
+      const before = p;
+      const since = time;
       const dir = act.kind === 'hold' ? act.dir : followDirection(follow, context.legs, p, act.shift, late);
       if (dir !== null) {
         const next = move(p, dir, PLAYER_SPEED * dt);
@@ -224,7 +246,7 @@ export function simulate(
       }
       time += dt;
       left -= dt;
-      look();
+      look(before, since);
     }
   }
   return { hitAt, minGap, end: p };

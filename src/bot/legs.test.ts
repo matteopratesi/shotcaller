@@ -495,6 +495,14 @@ describe('predictive caller scenarios', () => {
     expect(played.memory.replans).toBeGreaterThanOrEqual(3);
   });
 
+  it('never falls back to wait when waiting is suppressed', () => {
+    const start = withDrone(1000, 300, droneAt(1000, 338, 0), 1);
+    const memory = { ...createBotMemory(), suppressLeft: 5 };
+    const first = botStep(memory, start, DT);
+    expect(first.advice).not.toBeNull();
+    expect(first.advice).not.toBe('wait');
+  });
+
   it('says left and no escape for a drone far from the way', () => {
     const first = botStep(createBotMemory(), withDrone(600, 150, droneAt(1000, 500, 0)), DT);
     expect(first.advice).toBe('left');
