@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LEVEL_IDS } from '../game';
 import {
   MAX_SCORES,
+  LEGACY_SCORES_KEY,
   SCORES_KEY,
   addScore,
   cleanName,
@@ -340,5 +341,41 @@ describe('formatting', () => {
 
   it('gives the local day', () => {
     expect(localDay(new Date(2026, 11, 9, 23, 59).getTime())).toBe('2026-12-09');
+  });
+});
+
+describe('legacy v1 archive', () => {
+  const old = make({ id: 'old1' });
+  const withV1 = () => {
+    const storage = fakeStorage();
+    storage.data.set(LEGACY_SCORES_KEY, JSON.stringify([old]));
+    return storage;
+  };
+
+  it('reads v1 when v2 does not exist', () => {
+    expect(loadScores(withV1())).toEqual([old]);
+  });
+
+  it('keeps v1 untouched and copies old and new into v2 on addScore', () => {
+    const storage = withV1();
+    const before = storage.data.get(LEGACY_SCORES_KEY);
+    const added = make({ id: 'new1', score: 100 });
+    addScore(storage, added);
+    expect(storage.data.get(LEGACY_SCORES_KEY)).toBe(before);
+    const v2 = JSON.parse(storage.data.get(SCORES_KEY) ?? '[]') as Score[];
+    expect(v2.map((s) => s.id).sort()).toEqual(['new1', 'old1']);
+  });
+
+  it('counts only v2 when both exist', () => {
+    const storage = withV1();
+    const mine = make({ id: 'v2only' });
+    storage.data.set(SCORES_KEY, JSON.stringify([mine]));
+    expect(loadScores(storage)).toEqual([mine]);
+  });
+
+  it('returns empty for an empty v2 even if v1 has scores', () => {
+    const storage = withV1();
+    storage.data.set(SCORES_KEY, '[]');
+    expect(loadScores(storage)).toEqual([]);
   });
 });

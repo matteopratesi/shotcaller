@@ -3,7 +3,9 @@ import { compareScores, topAllTime, topToday } from './board';
 import { parseScore, type Score } from './score';
 
 /** Versioned key: bump the suffix when the stored format changes. */
-export const SCORES_KEY = 'shotcaller-scores-v1';
+export const SCORES_KEY = 'shotcaller-scores-v2';
+/** Read-only fallback: the archive of older builds, never written or removed. */
+export const LEGACY_SCORES_KEY = 'shotcaller-scores-v1';
 export const MAX_SCORES = 500;
 
 /** The small part of `localStorage` the game uses. */
@@ -27,6 +29,7 @@ export function loadScores(storage: KeyValueStorage | null): Score[] {
   let raw: string | null;
   try {
     raw = storage.getItem(SCORES_KEY);
+    if (raw === null) raw = storage.getItem(LEGACY_SCORES_KEY);
   } catch {
     return [];
   }
