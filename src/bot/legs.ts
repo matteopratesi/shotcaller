@@ -19,6 +19,8 @@ export interface Leg {
   readonly to: Vec;
   readonly dir: Direction;
   readonly length: number;
+  /** Distance from the end of the leg to the wall it ends against, when the turn is made by the wall. */
+  readonly overrun?: number;
 }
 
 const UNIT: Readonly<Record<Direction, Vec>> = {
