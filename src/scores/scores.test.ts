@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
+import { LEVEL_IDS } from '../game';
 import {
   MAX_SCORES,
   SCORES_KEY,
@@ -19,6 +20,7 @@ import {
   saveScores,
   topAllTime,
   topToday,
+  trimScores,
   type KeyValueStorage,
   type Score,
 } from '.';
@@ -81,7 +83,18 @@ describe('parseScore', () => {
     expect(parseScore(make({ at: Number.NaN }))).toBeNull();
     expect(parseScore(make({ id: 5 as unknown as string }))).toBeNull();
     expect(parseScore(make({ mode: 'trio' as never }))).toBeNull();
-    expect(parseScore(make({ level: 'hard' as never }))).toBeNull();
+    expect(parseScore(make({ level: 'impossible' as never }))).toBeNull();
+  });
+
+  it('accepts the four levels', () => {
+    for (const level of LEVEL_IDS) expect(parseScore(make({ level }))).toEqual(make({ level }));
+  });
+
+  it('bounds the seconds left and the hits by level', () => {
+    expect(parseScore(make({ level: 'easy', secondsLeft: 80 }))).not.toBeNull();
+    expect(parseScore(make({ level: 'normal', secondsLeft: 80 }))).toBeNull();
+    expect(parseScore(make({ level: 'death', hits: 1 }))).not.toBeNull();
+    expect(parseScore(make({ level: 'death', hits: 2 }))).toBeNull();
   });
 
   it('rejects out-of-range numbers and bad days', () => {
@@ -207,6 +220,20 @@ describe('trimScores with a full archive', () => {
     expect(ids).toContain('today');
     expect(ids).not.toContain('y0');
   });
+
+  it('protects the top 10 of every level', () => {
+    const normal = Array.from({ length: 500 }, (_, i) =>
+      make({ id: `n${i}`, score: 5000 + i, day: '2026-12-18', at: i + 1 }),
+    );
+    const death = Array.from({ length: 10 }, (_, i) =>
+      make({ id: `d${i}`, level: 'death', score: 1 + i, day: '2026-12-01', at: 1 + i }),
+    );
+    const trimmed = trimScores([...normal, ...death]);
+    expect(trimmed).toHaveLength(MAX_SCORES);
+    const ids = trimmed.map((s) => s.id);
+    for (const s of death) expect(ids).toContain(s.id);
+    expect(ids).toContain('n499');
+  });
 });
 
 describe('rankings', () => {
@@ -234,6 +261,21 @@ describe('rankings', () => {
   it('separates modes and levels', () => {
     expect(topToday(list, 'solo', 'normal', TODAY).map((s) => s.id)).toEqual(['solo']);
     expect(topAllTime(list, 'duo', 'normal').map((s) => s.id)).not.toContain('solo');
+  });
+
+  it('keeps a top 10 for each level, today and all time', () => {
+    const levels = [
+      make({ id: 'n', score: 100 }),
+      make({ id: 'e', level: 'easy', score: 200 }),
+      make({ id: 'd', level: 'death', score: 300 }),
+      make({ id: 'dOld', level: 'death', score: 400, day: '2026-12-01' }),
+    ];
+    expect(topToday(levels, 'duo', 'normal', TODAY).map((s) => s.id)).toEqual(['n']);
+    expect(topToday(levels, 'duo', 'easy', TODAY).map((s) => s.id)).toEqual(['e']);
+    expect(topToday(levels, 'duo', 'death', TODAY).map((s) => s.id)).toEqual(['d']);
+    expect(topToday(levels, 'duo', 'hard', TODAY)).toEqual([]);
+    expect(topAllTime(levels, 'duo', 'death').map((s) => s.id)).toEqual(['dOld', 'd']);
+    expect(topAllTime(levels, 'duo', 'normal').map((s) => s.id)).toEqual(['n']);
   });
 
   it('limits the list to n', () => {
@@ -274,6 +316,12 @@ describe('entersTopToday', () => {
   it('breaks a tie with the seconds left, and loses on a full tie', () => {
     expect(entersTopToday(full, { ...candidate, score: 1000, secondsLeft: 10 }, TODAY)).toBe(false);
     expect(entersTopToday(full, { ...candidate, score: 1000, secondsLeft: 11 }, TODAY)).toBe(true);
+  });
+
+  it('ranks on the level of the game', () => {
+    const low = { ...candidate, level: 'death', score: 10 } as const;
+    expect(entersTopToday(full, { ...candidate, score: 10 }, TODAY)).toBe(false);
+    expect(entersTopToday(full, low, TODAY)).toBe(true);
   });
 
   it('only looks at the same mode and today', () => {

@@ -7,7 +7,6 @@ import { drawDemoOverlay, drawNaming, drawNotice, render, renderCoach, renderSol
 import { createBoard, type BoardController } from './board';
 import { parseRole, parseSeed, parseSoak } from './role';
 import {
-  DEFAULT_LEVEL,
   addScore,
   browserStorage,
   createNaming,
@@ -170,7 +169,7 @@ function saveNamesOnce(): void {
   const saved = addScore(storage, {
     id,
     mode: namingEntry.mode,
-    level: DEFAULT_LEVEL,
+    level: state.level,
     player: namingEntry.player,
     coach: namingEntry.coach,
     score: state.score,
@@ -191,7 +190,7 @@ function earnsNames(finished: GameState, wasDemo: boolean): boolean {
   if (wasDemo || soak || storage === null || finished.score <= 0) return false;
   return entersTopToday(
     loadScores(storage),
-    { mode: gameMode, level: DEFAULT_LEVEL, score: finished.score, secondsLeft: Math.floor(finished.timeLeft) },
+    { mode: gameMode, level: finished.level, score: finished.score, secondsLeft: Math.floor(finished.timeLeft) },
     localDay(Date.now()),
   );
 }
