@@ -20,7 +20,7 @@ The role is chosen by the URL: `index.html?role=player|coach|split|solo|board`. 
 - **`player`** (default): plays the round and is the authority on the game state. It sends a snapshot of the state 30 times per second. On the title screen, the **Open coach window** button opens `?role=coach` in a popup; drag that window to the second screen, then click the player window to give it the keyboard back. If the browser blocks the popup, the page switches to `split` by itself.
 - **`coach`**: has no game state of its own and draws the last snapshot received: the whole map without darkness, the drone routes, the player's trail of the last 3 seconds, the outline of the circle of light, timer, cores and score. If no snapshot arrives for 2 seconds (for example the player window is closed) it shows "Waiting for the player window…" and resumes by itself when a player window comes back. With two player windows open, the coach follows the first one it hears and changes only if that one is silent for 2 seconds. Several coach windows can be open at once.
 - **`solo`**: one window and no coach, for a player who is alone. See [Solo mode](#solo-mode).
-- **`board`**: the leaderboard for a third screen. See [Leaderboard](#leaderboard).
+- **`board`**: the leaderboard for a third screen. See [Leaderboard](#names-and-leaderboard).
 - **`split`**: one window, the player view on the left and the coach view on the right, both drawn from the same local state without `BroadcastChannel`. Use it when there is only one screen, or for the judges.
 
 Arrow keys go only to the window that has the keyboard focus and are never forwarded. A player window without focus shows "Click here to play"; a coach window that receives an arrow key says that the keyboard is on the coach window.
@@ -43,7 +43,7 @@ To delete a row (operator): click the row to select it, press Delete or Backspac
 
 ### Where the data is
 
-Scores are saved only in this browser, on this PC, in `localStorage` under the key `shotcaller-scores-v1`: a JSON array of at most 500 entries (the lowest are dropped first), each with `id`, `mode` (`duo` or `solo`), `level` (`normal`), `player`, `coach` (empty in solo), `score`, `cores`, `secondsLeft`, `hits`, `day` (local `YYYY-MM-DD`) and `at` (milliseconds). Ties are broken by more seconds left, then by the older score. Every entry is validated when read: invalid ones are ignored and a broken JSON counts as an empty archive. If `localStorage` is missing or full the game goes on without saving, and without asking for names. Clearing the site data of the browser clears the leaderboard.
+Scores are saved only in this browser, on this PC, in `localStorage` under the key `shotcaller-scores-v1`: a JSON array of at most 500 entries (the lowest are dropped first), each with `id`, `mode` (`duo` or `solo`), `level` (`normal`), `player`, `coach` (empty in solo), `score`, `cores`, `secondsLeft`, `hits`, `day` (local `YYYY-MM-DD`) and `at` (milliseconds). Ties are broken by more seconds left, then by the older score. Every entry is validated when read: invalid ones are ignored and a broken JSON counts as an empty archive. If `localStorage` is missing, names are not asked and the game goes on without saving. If it is full, names are asked, then the screen says `NOT SAVED` and the game goes on. Clearing the site data of the browser clears the leaderboard.
 
 ## Demo
 
