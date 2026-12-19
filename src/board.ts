@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LEVEL_IDS, type LevelId } from './game';
 import { boardLayout, drawBoard, rowAt, type BoardLists } from './render';
 import {
   SCORES_KEY,
@@ -14,6 +15,14 @@ import {
 
 /** Seconds a freshly saved score stays highlighted. */
 export const HIGHLIGHT_MS = 10_000;
+/** Milliseconds the board stays on one level before it shows the next. */
+export const BOARD_ROTATE_MS = 10_000;
+
+/** Levels with at least one saved score, in any mode, in the order of `LEVEL_IDS`; `normal` when there are none. */
+export function boardLevels(scores: readonly Score[]): LevelId[] {
+  const found = LEVEL_IDS.filter((level) => scores.some((s) => s.level === level));
+  return found.length === 0 ? ['normal'] : found;
+}
 
 export interface BoardController {
   /** Draws the board for the clock reading `now` (milliseconds). */
@@ -22,11 +31,12 @@ export interface BoardController {
   dispose(): void;
 }
 
-function listsFor(scores: readonly Score[], today: string): BoardLists {
+function listsFor(scores: readonly Score[], today: string, level: LevelId): BoardLists {
   return {
-    today: topToday(scores, 'duo', 'normal', today),
-    all: topAllTime(scores, 'duo', 'normal'),
-    solo: topAllTime(scores, 'solo', 'normal', 5),
+    level,
+    today: topToday(scores, 'duo', level, today),
+    all: topAllTime(scores, 'duo', level),
+    solo: topAllTime(scores, 'solo', level, 5),
   };
 }
 
@@ -39,18 +49,35 @@ export function createBoard(
   storage: KeyValueStorage | null,
   clock: () => number,
   target: Window = window,
+  fixedLevel: LevelId | null = null,
 ): BoardController {
   let scores = loadScores(storage);
   const highlights = new Map<string, number>();
   let selected: string | null = null;
   let lastSize = { w: 1, h: 1 };
-  let drawn: BoardLists = listsFor(scores, localDay(clock()));
+  let level: LevelId = fixedLevel ?? boardLevels(scores)[0] ?? 'normal';
+  let shownSince: number | null = null;
+  let drawn: BoardLists = listsFor(scores, localDay(clock()), level);
+
+  const show = (next: LevelId, since: number): void => {
+    if (next !== level) selected = null;
+    level = next;
+    shownSince = since;
+  };
 
   const reload = (): void => {
     const next = loadScores(storage);
     const until = clock() + HIGHLIGHT_MS;
-    for (const id of newIds(scores, next)) highlights.set(id, until);
+    const fresh = newIds(scores, next);
+    for (const id of fresh) highlights.set(id, until);
     scores = next;
+    if (fixedLevel === null) {
+      let latest: Score | undefined;
+      for (const s of next) {
+        if (fresh.includes(s.id) && (latest === undefined || s.at > latest.at)) latest = s;
+      }
+      if (latest !== undefined) show(latest.level, clock());
+    }
     if (selected !== null && !scores.some((s) => s.id === selected)) selected = null;
   };
 
@@ -83,8 +110,16 @@ export function createBoard(
   return {
     draw: (c, w, h, now) => {
       lastSize = { w, h };
+      if (fixedLevel === null) {
+        const levels = boardLevels(scores);
+        if (shownSince === null || !levels.includes(level)) {
+          show(levels.includes(level) ? level : (levels[0] ?? 'normal'), now);
+        } else if (now - shownSince >= BOARD_ROTATE_MS) {
+          show(levels[(levels.indexOf(level) + 1) % levels.length] ?? 'normal', now);
+        }
+      }
       for (const [id, until] of highlights) if (now >= until) highlights.delete(id);
-      drawn = listsFor(scores, localDay(clock()));
+      drawn = listsFor(scores, localDay(clock()), level);
       drawBoard(c, drawn, new Set(highlights.keys()), selected, w, h);
     },
     dispose: () => {

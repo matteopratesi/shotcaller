@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LEVELS, type LevelId } from '../game';
 import { formatRow, type Score } from '../scores';
-import { DARK, text } from './draw';
+import { DARK, levelColor, text } from './draw';
 
 export const BOARD_TITLE = 'SHOTCALLER LEADERBOARD';
 export const BOARD_EMPTY = 'No scores yet. Be the first!';
@@ -21,12 +22,16 @@ export interface BoardRow {
 }
 
 export interface BoardLists {
+  /** The level the three lists belong to. */
+  readonly level: LevelId;
   readonly today: readonly Score[];
   readonly all: readonly Score[];
   readonly solo: readonly Score[];
 }
 
 export interface BoardLayout {
+  /** The level name under the title. */
+  readonly levelName: { readonly label: string; readonly x: number; readonly y: number; readonly font: number };
   readonly rows: readonly BoardRow[];
   readonly headers: readonly { readonly label: string; readonly x: number; readonly y: number; readonly font: number }[];
 }
@@ -60,10 +65,12 @@ export function boardLayout(lists: BoardLists, w: number, h: number): BoardLayou
       });
     });
   };
-  place('today', lists.today, w * 0.03, h * 0.2, bigRow, 'TODAY  (2 PLAYERS)');
-  place('all', lists.all, w * 0.51, h * 0.2, bigRow, 'ALL TIME  (2 PLAYERS)');
+  place('today', lists.today, w * 0.03, h * 0.22, bigRow, 'TODAY  (2 PLAYERS)');
+  place('all', lists.all, w * 0.51, h * 0.22, bigRow, 'ALL TIME  (2 PLAYERS)');
   place('solo', lists.solo, w * 0.03, h * 0.855, smallRow, 'SOLO TOP 5');
-  return { rows, headers };
+  const u = Math.min(w, h * 1.6) / 100;
+  const levelName = { label: LEVELS[lists.level].label, x: w / 2, y: h * 0.125, font: u * 3 };
+  return { rows, headers, levelName };
 }
 
 /** The row under a point, or null. */
@@ -91,7 +98,9 @@ export function drawBoard(
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
   const u = Math.min(w, h * 1.6) / 100;
-  text(c, BOARD_TITLE, w / 2, h * 0.07, u * 5.5, '#ffd34d', 'bold');
+  text(c, BOARD_TITLE, w / 2, h * 0.06, u * 5.5, '#ffd34d', 'bold');
+  const { levelName } = boardLayout(lists, w, h);
+  text(c, levelName.label, levelName.x, levelName.y, levelName.font, levelColor({ level: lists.level }), 'bold');
   const empty = lists.today.length === 0 && lists.all.length === 0 && lists.solo.length === 0;
   if (empty) {
     text(c, BOARD_EMPTY, w / 2, h / 2, u * 4, '#d7dbe6', 'bold');

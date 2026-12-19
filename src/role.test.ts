@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { parseRole, parseSeed, parseSoak } from './role';
+import { parseBoardLevel, parseRole, parseSeed, parseSoak } from './role';
 
 describe('parseRole', () => {
   it('accepts the five known roles', () => {
@@ -55,5 +55,21 @@ describe('parseSeed', () => {
     for (const search of ['', '?seed=', '?seed=-1', '?seed=1.5', '?seed=4294967296', '?seed=abc', '?seed=1e3', '?seed=%201']) {
       expect(parseSeed(search), search).toBeNull();
     }
+  });
+});
+
+describe('parseBoardLevel', () => {
+  it('reads the four levels', () => {
+    for (const level of ['easy', 'normal', 'hard', 'death']) {
+      expect(parseBoardLevel(`?role=board&level=${level}`)).toBe(level);
+    }
+  });
+
+  it('gives null for invalid or missing values', () => {
+    expect(parseBoardLevel('')).toBeNull();
+    expect(parseBoardLevel('?role=board')).toBeNull();
+    expect(parseBoardLevel('?level=')).toBeNull();
+    expect(parseBoardLevel('?level=EASY')).toBeNull();
+    expect(parseBoardLevel('?level=impossible')).toBeNull();
   });
 });

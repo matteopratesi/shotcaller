@@ -136,7 +136,7 @@ export function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: 
 }
 
 /** Colour of the level name: the colour of the drones at death mode, else the secondary text colour. */
-export function levelColor(state: GameState): string {
+export function levelColor(state: Pick<GameState, 'level'>): string {
   return state.level === 'death' ? DRONE_COLOR : SECONDARY_COLOR;
 }
 

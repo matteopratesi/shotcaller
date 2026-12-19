@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { isLevelId, type LevelId } from './game';
+
 export type Role = 'player' | 'coach' | 'split' | 'solo' | 'board';
 
 export const DEFAULT_ROLE: Role = 'player';
@@ -23,4 +25,10 @@ export function parseSeed(search: string): number | null {
   if (value === null || !/^\d+$/.test(value)) return null;
   const seed = Number(value);
   return Number.isSafeInteger(seed) && seed <= 0xffffffff ? seed : null;
+}
+
+/** Reads `?level=` (one of the four levels); missing or invalid gives null. */
+export function parseBoardLevel(search: string): LevelId | null {
+  const value = new URLSearchParams(search).get('level');
+  return isLevelId(value) ? value : null;
 }

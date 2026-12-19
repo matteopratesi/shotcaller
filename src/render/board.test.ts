@@ -21,6 +21,7 @@ function make(id: string, score: number): Score {
 
 describe('board layout', () => {
   const lists = {
+    level: 'death' as const,
     today: [make('t1', 3000), make('t2', 2000)],
     all: [make('a1', 5000)],
     solo: [{ ...make('s1', 900), mode: 'solo' as const, coach: '' }],
@@ -41,6 +42,14 @@ describe('board layout', () => {
     if (second === undefined) throw new Error('missing row');
     expect(rowAt(layout, second.x + 5, second.y + 5)?.score.id).toBe('t2');
     expect(rowAt(layout, 1, 1)).toBeNull();
+  });
+
+  it('puts the level name between the title and the lists', () => {
+    expect(layout.levelName.label).toBe('DEATH MODE');
+    expect(layout.levelName.y).toBeGreaterThan(1080 * 0.06);
+    const header = layout.headers[0];
+    if (header === undefined) throw new Error('missing header');
+    expect(layout.levelName.y + layout.levelName.font / 2).toBeLessThan(header.y - header.font / 2);
   });
 
   it('keeps the solo list smaller than the main ones', () => {
