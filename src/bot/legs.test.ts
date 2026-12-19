@@ -230,6 +230,16 @@ describe('routes off the drone lanes', () => {
     expect(legs[0]?.from).toEqual(there);
     expect(withoutHop(route.legs, there, ROUND_MAP)).toBe(route.legs.length > 0 && first.length >= 100 ? route.legs : withoutHop(route.legs, there, ROUND_MAP));
   });
+
+  it('drop the first hop up to 100 units aside when the second leg is not the last', () => {
+    const open = { ...ROUND_MAP, walls: [] };
+    const hop: Leg = { from: { x: 300, y: 100 }, to: { x: 300, y: 160 }, dir: 'down', length: 60 };
+    const second: Leg = { from: { x: 300, y: 160 }, to: { x: 800, y: 160 }, dir: 'right', length: 500 };
+    const third: Leg = { from: { x: 800, y: 160 }, to: { x: 800, y: 400 }, dir: 'down', length: 240 };
+    const legs = [hop, second, third];
+    expect(withoutHop(legs, { x: 300, y: 80 }, open)).toHaveLength(2);
+    expect(withoutHop(legs, { x: 300, y: 40 }, open)).toBe(legs);
+  });
 });
 
 describe('leg checks', () => {

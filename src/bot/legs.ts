@@ -183,6 +183,8 @@ function squareCorners(points: Vec[], grid: Grid, map: GameMap): Vec[] {
 export const MAX_SKEW = 50;
 /** The last leg ends on a core, a small target: it drifts at most this much. */
 export const MAX_FINAL_SKEW = 20;
+/** A first hop is dropped when the player is up to this far aside, if the second leg is not the last. */
+export const HOP_SKEW = 100;
 /** The same drift as a share of the leg length. */
 const SKEW_RATIO = 0.3;
 
@@ -354,7 +356,7 @@ export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap): readonly
   const u = UNIT[second.dir];
   const lastLeg = legs[legs.length - 1] === second;
   if (wordOf(p, second.to) !== second.dir || lengthOf(p, second.to) < 1) return legs;
-  if (!skewOk(p, second.to, lastLeg ? MAX_FINAL_SKEW : MAX_SKEW)) return legs;
+  if (!skewOk(p, second.to, lastLeg ? MAX_FINAL_SKEW : HOP_SKEW)) return legs;
   const reach = axisLength(p, second.to);
   if (!segmentClear(p, { x: p.x + u.x * reach, y: p.y + u.y * reach }, map, 0)) return legs;
   if (!segmentClear(p, second.to, map, 0)) return legs;
