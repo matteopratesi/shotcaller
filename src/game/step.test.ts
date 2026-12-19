@@ -10,9 +10,10 @@ import {
   PLAYER_SIZE,
   PLAYER_SPEED,
   ROUND_SECONDS,
+  SELECT_SECONDS,
   TIME_BONUS_PER_SECOND,
 } from './config';
-import { mapFor } from './mapgen';
+import { mapFor, nextSeed } from './mapgen';
 import { ROUND_MAP } from './maps';
 import { coresTaken, createState, enterNaming, startRound, startRoundOn } from './state';
 import { step } from './step';
@@ -49,7 +50,7 @@ describe('phases', () => {
     s = step(s, NO_INPUT, DT);
     expect(s.phase).toBe('title');
     s = step(s, press({ left: true }), DT);
-    expect(s.phase).toBe('playing');
+    expect(s.phase).toBe('select');
   });
 
   it('keeps a key held across the end of a round from skipping the screens', () => {
@@ -114,7 +115,9 @@ describe('phases', () => {
       phaseTime: 8,
       released: true,
     };
-    const fresh = step(dirty, press({ up: true }), DT);
+    const selecting = step(dirty, press({ up: true }), DT);
+    expect(selecting.phase).toBe('select');
+    const fresh = step(step(selecting, NO_INPUT, DT), press({ right: true }), DT);
     expect(fresh).toEqual(startRound(dirty.level, dirty.seed));
     expect(fresh.timeLeft).toBe(ROUND_SECONDS);
     expect(fresh.hits).toBe(0);
@@ -398,16 +401,16 @@ describe('levels', () => {
     expect(Math.hypot((d?.x ?? 0) - a.x, (d?.y ?? 0) - a.y)).toBeCloseTo(170, 5);
   });
 
-  it('changes seed and map, and keeps the level, after returning to the title', () => {
+  it('changes seed and map, and goes back to normal, after returning to the title', () => {
     const playing = startRound('hard', 3);
     const ended = step({ ...playing, timeLeft: DT }, NO_INPUT, DT);
     expect(ended.phase).toBe('end');
     const title = step(ended, NO_INPUT, END_AUTO_RETURN_SECONDS);
     expect(title.phase).toBe('title');
-    expect(title.level).toBe('hard');
-    expect(title.seed).not.toBe(playing.seed);
+    expect(title.level).toBe('normal');
+    expect(title.seed).toBe(nextSeed(playing.seed));
     expect(title.map).not.toBe(playing.map);
-    expect(title.map).toEqual(mapFor('hard', title.seed));
+    expect(title.map).toEqual(mapFor('normal', title.seed));
   });
 
   it('plays two games in a row identically from the same seed', () => {
@@ -427,5 +430,72 @@ describe('levels', () => {
     const a = run();
     expect(a).toEqual(run());
     expect(new Set(a.map((s) => s.seed)).size).toBeGreaterThan(2);
+  });
+});
+
+describe('level choice', () => {
+  const selecting = (over: Partial<GameState> = {}): GameState => ({
+    ...createState(7),
+    phase: 'select',
+    released: true,
+    ...over,
+  });
+
+  it('opens from the title with any arrow, at normal, without starting the round', () => {
+    let s = step(createState(7), NO_INPUT, DT);
+    s = step({ ...s, phaseTime: 3 }, press({ right: true }), DT);
+    expect(s.phase).toBe('select');
+    expect(s.level).toBe('normal');
+    expect(s.phaseTime).toBe(0);
+    expect(s.released).toBe(false);
+  });
+
+  it('goes down to death in three presses and the last one changes nothing', () => {
+    let s = selecting();
+    const levels: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      s = step(s, press({ down: true }), DT);
+      s = step(s, NO_INPUT, DT);
+      levels.push(s.level);
+    }
+    expect(levels).toEqual(['hard', 'death', 'death', 'death']);
+    expect(s.phase).toBe('select');
+  });
+
+  it('does nothing going up from easy, not even to the countdown', () => {
+    let s = selecting({ level: 'easy', map: mapFor('easy', 7), phaseTime: 2 });
+    s = step(s, press({ up: true }), 0.5);
+    expect(s.level).toBe('easy');
+    expect(s.phaseTime).toBe(2.5);
+    expect(s.phase).toBe('select');
+  });
+
+  it('changes only one level while the key is held', () => {
+    let s = selecting();
+    for (let i = 0; i < 30; i++) s = step(s, press({ down: true }), DT);
+    expect(s.level).toBe('hard');
+  });
+
+  it('resets the countdown on a change, keeps the seed and swaps the map', () => {
+    const s = step(selecting({ phaseTime: 3 }), press({ up: true }), DT);
+    expect(s.level).toBe('easy');
+    expect(s.phaseTime).toBe(0);
+    expect(s.seed).toBe(7);
+    expect(s.map).toEqual(mapFor('easy', 7));
+  });
+
+  it('starts the round at the chosen level with right or left', () => {
+    for (const key of ['right', 'left'] as const) {
+      const s = step(selecting({ level: 'hard', map: mapFor('hard', 7) }), press({ [key]: true }), DT);
+      expect(s).toEqual(startRound('hard', 7));
+    }
+  });
+
+  it('starts by itself after the countdown', () => {
+    let s = selecting({ level: 'hard', map: mapFor('hard', 7) });
+    s = step(s, NO_INPUT, SELECT_SECONDS - 0.1);
+    expect(s.phase).toBe('select');
+    s = step(s, NO_INPUT, 0.1);
+    expect(s).toEqual(startRound('hard', 7));
   });
 });

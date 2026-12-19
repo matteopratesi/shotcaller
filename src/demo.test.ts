@@ -61,8 +61,32 @@ describe('demo', () => {
     expect(state.phase).toBe('title');
     ({ demo, state } = tick(demo, state, NO_INPUT));
     ({ demo, state } = tick(demo, state, RIGHT));
-    expect(state.phase).toBe('playing');
+    expect(state.phase).toBe('select');
     expect(demo.active).toBe(false);
+  });
+
+  it('does not start in select, even after 30 seconds without keys', () => {
+    let current: { demo: Demo; state: GameState } = {
+      demo: createDemo(),
+      state: { ...createState(), phase: 'select', released: true },
+    };
+    for (let i = 0; i < Math.floor(30 / DT); i++) {
+      current = tick(current.demo, current.state, NO_INPUT);
+      expect(current.demo.active).toBe(false);
+      if (current.state.phase === 'playing') break;
+    }
+  });
+
+  it('starts the round, not the demo, after 5 seconds of select', () => {
+    let current: { demo: Demo; state: GameState } = {
+      demo: createDemo(),
+      state: { ...createState(), phase: 'select', released: true },
+    };
+    for (let i = 0; i < Math.ceil(5 / DT) + 2 && current.state.phase === 'select'; i++) {
+      current = tick(current.demo, current.state, NO_INPUT);
+    }
+    expect(current.state.phase).toBe('playing');
+    expect(current.demo.active).toBe(false);
   });
 
   it('ends like a normal round, goes back to the title and waits again', () => {

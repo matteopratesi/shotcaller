@@ -33,6 +33,12 @@ describe('parseMessage: valid messages', () => {
     expect(parseMessage(viaJson)).not.toBeNull();
   });
 
+  it('round-trips a state in select', () => {
+    const state = { ...createState(5, 'hard'), phase: 'select' as const };
+    const msg = parseMessage(JSON.parse(JSON.stringify(snapshot({ state: toWireState(state) })))) as SnapshotMessage;
+    expect(msg.state).toEqual(state);
+  });
+
   it('accepts a request', () => {
     expect(parseMessage({ type: 'request', version: 2, sender: 'c1' })).toEqual({
       type: 'request',

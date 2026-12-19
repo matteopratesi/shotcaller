@@ -9,12 +9,13 @@ import {
   INVULNERABILITY_SECONDS,
   PLAYER_SIZE,
   PLAYER_SPEED,
+  SELECT_SECONDS,
   TIME_BONUS_PER_SECOND,
 } from './config';
 import { circleTouchesSquare, squareOverlapsRect } from './geometry';
-import { LEVELS } from './levels';
+import { LEVELS, LEVEL_IDS } from './levels';
 import type { GameMap } from './maps';
-import { nextSeed } from './mapgen';
+import { mapFor, nextSeed } from './mapgen';
 import { coresTaken, createState, startRound } from './state';
 import type { Drone, GameState, InputState } from './types';
 
@@ -159,6 +160,25 @@ function stepPlaying(state: GameState, input: InputState, dt: number): GameState
   return timeLeft <= 0 || hits >= rules.maxHits || cores.every(Boolean) ? finishRound(next) : next;
 }
 
+function stepSelect(state: GameState, input: InputState, dt: number): GameState {
+  const phaseTime = state.phaseTime + dt;
+  if (!anyKey(input)) {
+    if (phaseTime >= SELECT_SECONDS) return startRound(state.level, state.seed);
+    return { ...state, phaseTime, released: true };
+  }
+  if (!state.released) return { ...state, phaseTime };
+  const move = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  if (move !== 0) {
+    const index = LEVEL_IDS.indexOf(state.level) + move;
+    const level = LEVEL_IDS[index];
+    // At the edge of the list nothing happens, not even to the countdown.
+    if (level === undefined) return { ...state, phaseTime };
+    return { ...state, level, map: mapFor(level, state.seed), phaseTime: 0, released: false };
+  }
+  if (input.left || input.right) return startRound(state.level, state.seed);
+  return { ...state, phaseTime };
+}
+
 /** Advances the game by `dt` seconds. Pure: returns a new state. */
 export function step(state: GameState, input: InputState, dt: number): GameState {
   const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
@@ -166,16 +186,18 @@ export function step(state: GameState, input: InputState, dt: number): GameState
   switch (state.phase) {
     case 'title':
       if (!pressed) return { ...state, phaseTime: state.phaseTime + safeDt, released: true };
-      if (state.released) return startRound(state.level, state.seed);
+      if (state.released) return { ...state, phase: 'select', phaseTime: 0, released: false };
       return { ...state, phaseTime: state.phaseTime + safeDt };
+    case 'select':
+      return stepSelect(state, input, safeDt);
     case 'playing':
       return stepPlaying(state, input, safeDt);
     case 'end': {
       const phaseTime = state.phaseTime + safeDt;
       // A release only counts once the lock is over.
       const released = state.released || (!pressed && phaseTime >= END_LOCK_SECONDS);
-      if (phaseTime >= END_AUTO_RETURN_SECONDS) return createState(nextSeed(state.seed), state.level);
-      if (pressed && released && phaseTime >= END_LOCK_SECONDS) return createState(nextSeed(state.seed), state.level);
+      if (phaseTime >= END_AUTO_RETURN_SECONDS) return createState(nextSeed(state.seed));
+      if (pressed && released && phaseTime >= END_LOCK_SECONDS) return createState(nextSeed(state.seed));
       return { ...state, phaseTime, released };
     }
     case 'naming':

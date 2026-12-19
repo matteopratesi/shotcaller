@@ -34,3 +34,5 @@ export const TIME_BONUS_PER_SECOND = 50;
 export const END_LOCK_SECONDS = 2;
 /** Seconds after which the end screen returns to the title on its own. */
 export const END_AUTO_RETURN_SECONDS = 15;
+/** Seconds the level choice waits before the round starts on its own. */
+export const SELECT_SECONDS = 5;

@@ -132,9 +132,9 @@ let last = performance.now();
 let accumulator = 0;
 let frameId = 0;
 
-/** Builds the bot grid of a new title map once, so it is ready before the round. */
+/** Builds the bot grid of each new title or selection map once, so it is ready before the round. */
 function warmGrid(): void {
-  if (!usesBot || state.phase !== 'title' || state.map === warmedMap) return;
+  if (!usesBot || (state.phase !== 'title' && state.phase !== 'select') || state.map === warmedMap) return;
   warmedMap = state.map;
   gridFor(state.map);
 }
@@ -146,7 +146,7 @@ function soakMap(s: GameState): GameState {
 
 /** Back to a clean title: nothing of the previous game is left. */
 function resetToTitle(): void {
-  state = createState(nextSeed(state.seed), state.level);
+  state = createState(nextSeed(state.seed));
   warmGrid();
   demo = createDemo();
   soloMemory = createBotMemory();

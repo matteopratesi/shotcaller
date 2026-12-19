@@ -11,7 +11,7 @@ export interface InputState {
 }
 
 /** `naming` follows `end` when the finished game earned a place on the leaderboard. */
-export type Phase = 'title' | 'playing' | 'end' | 'naming';
+export type Phase = 'title' | 'select' | 'playing' | 'end' | 'naming';
 
 export interface Drone {
   readonly x: number;
