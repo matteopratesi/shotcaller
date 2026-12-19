@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NO_INPUT,
+  PLAYER_SPEED,
   PLAYER_SIZE,
   ROUND_MAP,
   createState,
@@ -13,7 +14,8 @@ import {
 import { botStep, createBotMemory, REPLANS_PER_SECOND } from './bot';
 import { advise, type CallWord } from './caller';
 import { gridFor, cellCenter, cellIndexAt, type Grid } from './grid';
-import { WALL_RANGE, findRoute, heading, stepDirection } from './route';
+import { WALL_RANGE, findRoute, heading, stepDirection, unblockDirection } from './route';
+import { walk } from './sim';
 
 const DT = 1 / 60;
 /** Beyond this distance from a patrol line the route has no reason to leave the middle of a corridor. */
@@ -258,4 +260,23 @@ describe('stepDirection', () => {
     expect(stepDirection(wide, 9, 5)).toBe('up');
   });
 });
+});
+
+describe('unblockDirection', () => {
+  it('skips a way that a wall closes from where the player really stands', () => {
+    const grid = gridFor(ROUND_MAP);
+    const route = findRoute(grid, ROUND_MAP.playerStart.x, ROUND_MAP.playerStart.y, NONE);
+    expect(route).not.toBeNull();
+    if (route === null) return;
+    // Leaning on a corner: the neighbor cell to the left is closer, but a wall stops the player.
+    const x = 941;
+    const y = 116;
+    const closed = walk(ROUND_MAP, { x, y }, 'left', 7 / PLAYER_SPEED);
+    expect(Math.hypot(closed.x - x, closed.y - y)).toBeLessThan(6.9);
+    const dir = unblockDirection(grid, route, x, y);
+    expect(dir).not.toBeNull();
+    if (dir === null) return;
+    const moved = walk(ROUND_MAP, { x, y }, dir, 7 / PLAYER_SPEED);
+    expect(Math.hypot(moved.x - x, moved.y - y)).toBeGreaterThanOrEqual(6.9);
+  });
 });

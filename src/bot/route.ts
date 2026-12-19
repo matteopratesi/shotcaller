@@ -2,6 +2,7 @@
 import { PLAYER_SPEED } from '../game';
 import { SWEPT_DISTANCE, SWEPT_WEIGHT, cellCenter, cellIndexAt, nearestFreeCell, type Grid } from './grid';
 import { buildLegs, type Leg } from './legs';
+import { walk } from './sim';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
 
@@ -29,6 +30,10 @@ export interface Heading {
 
 /** Distance from a route line below which the player counts as lined up: half a fixed step. */
 export const ALIGN_TOLERANCE = PLAYER_SPEED / 60 / 2;
+
+/** Units of a test walk from the real position, and the least it must cover for the way to count as open. */
+const PROBE_LENGTH = 7;
+const PROBE_OPEN = 6.9;
 
 const NEIGHBORS: readonly { dir: Direction; dc: number; dr: number }[] = [
   { dir: 'right', dc: 1, dr: 0 },
@@ -361,10 +366,16 @@ export function unblockDirection(
   const start = route.distance[here] ?? Infinity;
   let best = Infinity;
   const found: { dir: Direction; field: number; run: number }[] = [];
+  let sidestep: { dir: Direction; distance: number } | null = null;
   for (const n of NEIGHBORS) {
     const cell = neighbor(grid, here, n.dc, n.dr);
     if (cell < 0 || grid.free[cell] !== 1) continue;
+    // A wall can close the way from where the player really stands, whatever the cell says.
+    const from = { x, y };
+    const to = walk(grid.map, from, n.dir, PROBE_LENGTH / PLAYER_SPEED);
+    if (Math.hypot(to.x - x, to.y - y) < PROBE_OPEN) continue;
     const distance = route.distance[cell] ?? Infinity;
+    if (sidestep === null || distance < sidestep.distance) sidestep = { dir: n.dir, distance };
     if (distance >= start - 1e-6) continue;
     if (distance < best - 1e-6) {
       best = distance;
@@ -383,7 +394,7 @@ export function unblockDirection(
       found.push({ dir: n.dir, field: route.field[cell] ?? Infinity, run });
     }
   }
-  if (found.length === 0) return null;
+  if (found.length === 0) return sidestep?.dir ?? null;
   for (const dir of prefer) {
     if (found.some((f) => f.dir === dir)) return dir;
   }
