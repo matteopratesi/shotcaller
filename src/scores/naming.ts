@@ -40,9 +40,10 @@ function commit(state: NamingState, name: string): NamingState {
   return { ...state, stage: 'saved', coach: name, text: '', idle: 0 };
 }
 
-/** Applies a key press. Unknown keys are ignored but still count as activity. */
-export function namingKey(state: NamingState, key: string): NamingState {
+/** Applies a key press. Unknown keys are ignored but still count as activity; a held Enter or Esc does nothing. */
+export function namingKey(state: NamingState, key: string, repeat: boolean = false): NamingState {
   if (state.stage === 'saved') return state;
+  if (repeat && (key === 'Enter' || key === 'Escape')) return state;
   if (key === 'Enter') return commit(state, cleanName(state.text));
   if (key === 'Escape') return commit(state, SKIPPED_NAME);
   if (key === 'Backspace') return { ...state, text: state.text.slice(0, -1), idle: 0 };

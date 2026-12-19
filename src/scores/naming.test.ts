@@ -125,3 +125,21 @@ describe('naming timeout', () => {
     expect(namingFinished(s)).toBe(true);
   });
 });
+
+describe('repeated keys', () => {
+  it('ignores a held Enter after the player name is confirmed', () => {
+    const afterPlayer = namingKey(type(createNaming('duo'), 'LUCA'), 'Enter');
+    expect(afterPlayer.stage).toBe('coach');
+    const held = namingKey(afterPlayer, 'Enter', true);
+    expect(held.stage).toBe('coach');
+    expect(held.text).toBe('');
+    expect(held.coach).toBe('');
+  });
+
+  it('ignores a held Escape but still types repeated letters and Backspace', () => {
+    const state = type(createNaming('duo'), 'A');
+    expect(namingKey(state, 'Escape', true).stage).toBe('player');
+    expect(namingKey(state, 'B', true).text).toBe('AB');
+    expect(namingKey(state, 'Backspace', true).text).toBe('');
+  });
+});

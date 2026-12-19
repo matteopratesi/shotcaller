@@ -95,6 +95,7 @@ let coachKeyWarningUntil = 0;
 let namingEntry: NamingState | null = null;
 let namingPending = false;
 let namingSaved = false;
+let namingStored = false;
 let placeText: string | null = null;
 
 function resize(): void {
@@ -115,7 +116,7 @@ const onNameKey = (e: KeyboardEvent): void => {
   if (namingEntry === null || state.phase !== 'naming') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   e.preventDefault();
-  namingEntry = namingKey(namingEntry, e.key);
+  namingEntry = namingKey(namingEntry, e.key, e.repeat);
   saveNamesOnce();
 };
 window.addEventListener('resize', resize);
@@ -138,6 +139,7 @@ function resetToTitle(): void {
   namingEntry = null;
   namingPending = false;
   namingSaved = false;
+  namingStored = false;
   placeText = null;
   coachKeyWarningUntil = 0;
 }
@@ -162,8 +164,10 @@ function saveNamesOnce(): void {
     day,
     at: now,
   });
-  const place = saved === null ? null : placeToday(saved, id, day);
-  placeText = place === null ? 'Not saved' : `#${place} today`;
+  namingStored = saved !== null;
+  if (saved === null) return;
+  const place = placeToday(saved, id, day);
+  if (place !== null) placeText = `#${place} today`;
 }
 
 /** Does this finished game earn a name entry? Only real games with points in today's top 10. */
@@ -237,7 +241,7 @@ function frame(now: number): void {
     const view = localTracker.view(now);
     renderSplit(ctx, state, view.trail, w, h, (c, bw, bh) => {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
-      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, bw, bh);
+      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
     });
   } else {
@@ -247,7 +251,7 @@ function frame(now: number): void {
       render(ctx, state, w, h);
       if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
     }
-    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, w, h);
+    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
     coachButton?.setVisible(state.phase === 'title');
   }

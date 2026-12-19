@@ -12,13 +12,15 @@ export function namingLabel(naming: NamingState): string {
 }
 
 /**
- * Name entry over the end screen. `place` is the text shown once saved ("#3 today").
+ * Name entry over the end screen. `place` is the text shown once saved ("#3 today");
+ * `stored` is false when the write failed, and then `NOT SAVED` replaces it.
  * The cursor blinks from the idle time of the entry, so no clock is read here.
  */
 export function drawNaming(
   c: CanvasRenderingContext2D,
   naming: NamingState,
   place: string | null,
+  stored: boolean,
   w: number,
   h: number,
 ): void {
@@ -26,6 +28,10 @@ export function drawNaming(
   c.fillStyle = 'rgba(11, 13, 18, 0.9)';
   c.fillRect(0, 0, w, h);
   if (naming.stage === 'saved') {
+    if (!stored) {
+      text(c, 'NOT SAVED', w / 2, h * 0.45, u * 6, '#8a91a5', 'bold');
+      return;
+    }
     text(c, 'SAVED', w / 2, h * 0.38, u * 4, '#4dffd0', 'bold');
     if (place !== null) text(c, place, w / 2, h * 0.52, u * 10, '#ffd34d', 'bold');
     return;
