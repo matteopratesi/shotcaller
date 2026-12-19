@@ -3,6 +3,7 @@ import type { Role } from '../role';
 
 export const COACH_WINDOW_NAME = 'shotcaller-coach';
 export const COACH_BUTTON_LABEL = 'Open coach window';
+export const SOLO_BUTTON_LABEL = 'Play solo';
 export const COACH_INSTRUCTIONS =
   'Drag the coach window to the second screen, then click the player window.';
 
@@ -21,8 +22,21 @@ export function roleUrl(href: string, role: Role): string {
   return url.toString();
 }
 
+function styleButton(button: HTMLButtonElement): void {
+  button.type = 'button';
+  Object.assign(button.style, {
+    font: 'bold 18px system-ui, sans-serif',
+    padding: '10px 22px',
+    border: '2px solid #ffd34d',
+    borderRadius: '8px',
+    background: '#1b2133',
+    color: '#ffd34d',
+    cursor: 'pointer',
+  });
+}
+
 /**
- * HTML overlay with a button that opens the coach in a popup. The popup is opened from the
+ * HTML overlay with a button that opens the coach in a popup, and one that starts a solo game. The popup is opened from the
  * click itself (a user gesture); if the browser blocks it, the page switches to split mode.
  */
 export function createCoachButton(parent: HTMLElement = document.body): CoachButton {
@@ -41,22 +55,19 @@ export function createCoachButton(parent: HTMLElement = document.body): CoachBut
     textAlign: 'center',
     padding: '0 16px',
   });
+  const row = document.createElement('div');
+  Object.assign(row.style, { display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' });
   const button = document.createElement('button');
-  button.type = 'button';
   button.textContent = COACH_BUTTON_LABEL;
-  Object.assign(button.style, {
-    font: 'bold 18px system-ui, sans-serif',
-    padding: '10px 22px',
-    border: '2px solid #ffd34d',
-    borderRadius: '8px',
-    background: '#1b2133',
-    color: '#ffd34d',
-    cursor: 'pointer',
-  });
+  styleButton(button);
+  const soloButton = document.createElement('button');
+  soloButton.textContent = SOLO_BUTTON_LABEL;
+  styleButton(soloButton);
+  row.append(button, soloButton);
   const hint = document.createElement('p');
   hint.textContent = COACH_INSTRUCTIONS;
   hint.style.margin = '0';
-  box.append(button, hint);
+  box.append(row, hint);
   parent.append(box);
 
   const onClick = (): void => {
@@ -69,7 +80,11 @@ export function createCoachButton(parent: HTMLElement = document.body): CoachBut
       window.location.assign(roleUrl(window.location.href, 'split'));
     }
   };
+  const onSolo = (): void => {
+    window.location.assign(roleUrl(window.location.href, 'solo'));
+  };
   button.addEventListener('click', onClick);
+  soloButton.addEventListener('click', onSolo);
 
   return {
     setVisible: (visible) => {
@@ -77,6 +92,7 @@ export function createCoachButton(parent: HTMLElement = document.body): CoachBut
     },
     dispose: () => {
       button.removeEventListener('click', onClick);
+      soloButton.removeEventListener('click', onSolo);
       box.remove();
     },
   };

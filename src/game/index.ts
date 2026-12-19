@@ -4,4 +4,4 @@ export * from './config';
 export * from './geometry';
 export * from './maps';
 export { createState, startRound, coresTaken } from './state';
-export { step } from './step';
+export { step, moveDrone } from './step';

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, expect, it } from 'vitest';
+import { DEMO_PROMPT } from './caller';
+import { PANEL_MAX_SHARE, PANEL_MIN_CSS_PX, PANEL_SHARE, soloLayout } from './solo';
+
+/** Fake measure: every character is 0.6 em wide. */
+const measure = (value: string, size: number): number => value.length * size * 0.6;
+
+const SIZES: ReadonlyArray<readonly [string, number, number, number]> = [
+  ['wide', 1920, 600, 1],
+  ['wide hidpi', 3840, 1200, 2],
+  ['narrow', 320, 900, 1],
+  ['almost square', 800, 760, 1],
+  ['small hidpi', 700, 500, 2],
+  ['very narrow', 300, 600, 1],
+];
+
+describe('soloLayout', () => {
+  for (const [name, w, h, dpr] of SIZES) {
+    describe(`${name} window`, () => {
+      const layout = soloLayout(w, h, dpr, measure);
+
+      it('fills the width with the map and the panel, without overlap', () => {
+        expect(layout.map.x).toBe(0);
+        expect(layout.panel.x).toBeCloseTo(layout.map.x + layout.map.width, 9);
+        expect(layout.panel.x + layout.panel.width).toBeCloseTo(w, 9);
+        expect(layout.map.height).toBe(h);
+        expect(layout.panel.height).toBe(h);
+      });
+
+      it('keeps the panel at 22% of the width and at least 220 CSS px, but never over half the width', () => {
+        expect(layout.panel.width).toBeGreaterThanOrEqual(Math.min(PANEL_MIN_CSS_PX * dpr, w * PANEL_MAX_SHARE) - 1e-9);
+        expect(layout.panel.width).toBeGreaterThanOrEqual(w * PANEL_SHARE - 1e-9);
+        expect(layout.panel.width).toBeLessThanOrEqual(w * PANEL_MAX_SHARE + 1e-9);
+        expect(layout.map.width).toBeGreaterThanOrEqual(w / 2 - 1e-9);
+      });
+
+      it('fits every text in the panel width', () => {
+        const t = layout.text;
+        const lines: ReadonlyArray<readonly [string, number]> = [
+          ['SOLO', t.label],
+          ['88', t.timer],
+          ['10/10', t.cores],
+          ['RIGHT', t.word],
+          ['DEMO', t.demoLabel],
+          [DEMO_PROMPT, t.demoPrompt],
+        ];
+        for (const [value, size] of lines) {
+          expect(size).toBeGreaterThan(0);
+          expect(measure(value, size)).toBeLessThanOrEqual(layout.panel.width);
+        }
+        expect(t.icon).toBeLessThanOrEqual(layout.panel.width);
+      });
+    });
+  }
+
+  it('is exactly 22% on a wide window', () => {
+    expect(soloLayout(1920, 600, 1, measure).panel.width).toBeCloseTo(422.4, 6);
+  });
+});
