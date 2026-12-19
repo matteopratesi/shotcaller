@@ -18,10 +18,11 @@ export interface CoachButton {
   dispose(): void;
 }
 
-/** Same page with another `role`, keeping the rest of the URL. */
+/** Same page with another `role`, without `edit` or the anchor, keeping the other parameters. */
 export function roleUrl(href: string, role: Role): string {
   const url = new URL(href);
   url.searchParams.set('role', role);
+  url.searchParams.delete('edit');
   url.hash = '';
   return url.toString();
 }
