@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { NO_INPUT, startRound, step, type GameState } from '../game';
+import { NO_INPUT, ROUND_MAP, startRoundOn, step, type GameState } from '../game';
 import { ROUND_GRID } from './grid';
 import { inputFor } from './bot';
 import { findRoute } from './route';
@@ -10,7 +10,7 @@ const DT = 1 / 60;
 
 /** A state with only drone 2 on the map; the others are far away and stay out of the way. */
 function withDrone2(px: number, py: number, x: number, y: number, target: number): GameState {
-  const base = startRound();
+  const base = startRoundOn(ROUND_MAP);
   return {
     ...base,
     x: px,
@@ -21,9 +21,9 @@ function withDrone2(px: number, py: number, x: number, y: number, target: number
 
 describe('droneTimeline', () => {
   it('matches the step of the game for every drone over 10 seconds', () => {
-    const lap = startRound();
+    const lap = startRoundOn(ROUND_MAP);
     // Also a drone caught in the middle of a leg, and one that is off its path.
-    let middle = startRound();
+    let middle = startRoundOn(ROUND_MAP);
     for (let i = 0; i < 200; i++) middle = step(middle, NO_INPUT, DT);
     const off: GameState = { ...lap, drones: lap.drones.map((d, i) => (i === 1 ? { x: 1200, y: 300, target: 0 } : d)) };
     for (const start of [lap, middle, off]) {
@@ -45,7 +45,7 @@ describe('droneTimeline', () => {
 
 describe('simulate', () => {
   it('follows the legs like a player that presses the word of each leg', () => {
-    const state: GameState = { ...startRound(), drones: [] };
+    const state: GameState = { ...startRoundOn(ROUND_MAP), drones: [] };
     const route = findRoute(ROUND_GRID, state.x, state.y, [false, false, false]);
     if (route === null) throw new Error('no route');
     const timeline = droneTimeline(state);
@@ -113,10 +113,10 @@ describe('simulate', () => {
   it('walks the samples between steps against the walls', () => {
     // The wall stops the player at x = 666: at 1/60 s the game gives 668, a straight line 670.
     const state: GameState = {
-      ...startRound(),
+      ...startRoundOn(ROUND_MAP),
       x: 672,
       y: 707.8,
-      drones: startRound().drones.map((d, i) => (i === 0 ? { x: 690, y: 743.5, target: 0 } : { x: -5000, y: -5000, target: d.target })),
+      drones: startRoundOn(ROUND_MAP).drones.map((d, i) => (i === 0 ? { x: 690, y: 743.5, target: 0 } : { x: -5000, y: -5000, target: d.target })),
     };
     const result = simulate({ x: state.x, y: state.y }, [holdAct('left', 0.05)], { legs: [], index: 0 }, droneTimeline(state), 0);
     expect(result.hitAt).toBe(Infinity);

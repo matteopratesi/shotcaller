@@ -3,9 +3,11 @@ import {
   INVULNERABILITY_SECONDS,
   MAP_HEIGHT,
   MAP_WIDTH,
-  ROUND_MAP,
-  ROUND_SECONDS,
+  LEVELS,
+  isLevelId,
+  mapFor,
   type Drone,
+  type GameMap,
   type GameState,
   type Phase,
 } from '../game';
@@ -63,12 +65,12 @@ function isPhase(value: unknown): value is Phase {
   return value === 'title' || value === 'playing' || value === 'end' || value === 'naming';
 }
 
-function parseDrones(value: unknown): readonly Drone[] | null {
-  if (!Array.isArray(value) || value.length !== ROUND_MAP.dronePaths.length) return null;
+function parseDrones(value: unknown, map: GameMap): readonly Drone[] | null {
+  if (!Array.isArray(value) || value.length !== map.dronePaths.length) return null;
   const drones: Drone[] = [];
   for (let i = 0; i < value.length; i++) {
     const item: unknown = value[i];
-    const path = ROUND_MAP.dronePaths[i];
+    const path = map.dronePaths[i];
     if (path === undefined || !isObject(item)) return null;
     const { x, y, target } = item;
     if (!inRange(x, 0, MAP_WIDTH) || !inRange(y, 0, MAP_HEIGHT)) return null;
@@ -78,8 +80,8 @@ function parseDrones(value: unknown): readonly Drone[] | null {
   return drones;
 }
 
-function parseCores(value: unknown): readonly boolean[] | null {
-  if (!Array.isArray(value) || value.length !== ROUND_MAP.cores.length) return null;
+function parseCores(value: unknown, map: GameMap): readonly boolean[] | null {
+  if (!Array.isArray(value) || value.length !== map.cores.length) return null;
   const cores: boolean[] = [];
   for (const item of value as unknown[]) {
     if (typeof item !== 'boolean') return null;
@@ -91,19 +93,21 @@ function parseCores(value: unknown): readonly boolean[] | null {
 /** Validates a game state received from the network; returns a clean copy or null. */
 export function parseState(value: unknown): GameState | null {
   if (!isObject(value)) return null;
-  const { phase, x, y, timeLeft, hits, invulnerableLeft, score, phaseTime, released } = value;
+  const { phase, level, seed, x, y, timeLeft, hits, invulnerableLeft, score, phaseTime, released } = value;
   if (!isPhase(phase)) return null;
+  if (!isLevelId(level) || !isInt(seed, 0, 0xffffffff)) return null;
+  const map = mapFor(level, seed);
   if (!inRange(x, 0, MAP_WIDTH) || !inRange(y, 0, MAP_HEIGHT)) return null;
-  if (!inRange(timeLeft, 0, ROUND_SECONDS)) return null;
+  if (!inRange(timeLeft, 0, LEVELS[level].roundSeconds)) return null;
   if (!isInt(hits, 0, MAX_COUNTER)) return null;
   if (!inRange(invulnerableLeft, 0, INVULNERABILITY_SECONDS)) return null;
   if (!isInt(score, 0, MAX_COUNTER * 100)) return null;
   if (!inRange(phaseTime, 0, Number.MAX_VALUE)) return null;
   if (typeof released !== 'boolean') return null;
-  const cores = parseCores(value['cores']);
-  const drones = parseDrones(value['drones']);
+  const cores = parseCores(value['cores'], map);
+  const drones = parseDrones(value['drones'], map);
   if (cores === null || drones === null) return null;
-  return { phase, x, y, cores, drones, timeLeft, hits, invulnerableLeft, score, phaseTime, released };
+  return { phase, level, seed, map, x, y, cores, drones, timeLeft, hits, invulnerableLeft, score, phaseTime, released };
 }
 
 /** Validates anything received from the channel; returns a clean message or null. Never throws. */

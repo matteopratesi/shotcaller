@@ -9,13 +9,13 @@ function snapshot(overrides: Record<string, unknown> = {}): Record<string, unkno
     version: 1,
     sender: 'abc',
     seq: 7,
-    state: { ...startRound() },
+    state: { ...startRound('normal', 1) },
     ...overrides,
   };
 }
 
 function withState(patch: Record<string, unknown>): Record<string, unknown> {
-  return snapshot({ state: { ...startRound(), ...patch } });
+  return snapshot({ state: { ...startRound('normal', 1), ...patch } });
 }
 
 describe('parseMessage: valid messages', () => {
@@ -24,7 +24,7 @@ describe('parseMessage: valid messages', () => {
     expect(msg.type).toBe('snapshot');
     expect(msg.sender).toBe('abc');
     expect(msg.seq).toBe(7);
-    expect(msg.state).toEqual(startRound());
+    expect(msg.state).toEqual(startRound('normal', 1));
   });
 
   it('accepts a title and a JSON round-tripped state', () => {
@@ -42,7 +42,7 @@ describe('parseMessage: valid messages', () => {
   });
 
   it('drops unknown extra fields', () => {
-    const msg = parseMessage(snapshot({ extra: 1, state: { ...startRound(), evil: 'x' } }));
+    const msg = parseMessage(snapshot({ extra: 1, state: { ...startRound('normal', 1), evil: 'x' } }));
     expect(msg).not.toBeNull();
     expect(msg).not.toHaveProperty('extra');
     expect(msg).not.toHaveProperty('state.evil');
@@ -67,7 +67,7 @@ describe('parseMessage: invalid shapes', () => {
       expect(parseMessage(msg), key).toBeNull();
     }
     for (const key of ['phase', 'x', 'y', 'cores', 'drones', 'timeLeft', 'hits', 'score']) {
-      const state: Record<string, unknown> = { ...startRound() };
+      const state: Record<string, unknown> = { ...startRound('normal', 1) };
       delete state[key];
       expect(parseMessage(snapshot({ state })), key).toBeNull();
     }
@@ -101,7 +101,7 @@ describe('parseMessage: numbers', () => {
       for (const key of ['x', 'y', 'timeLeft', 'hits', 'invulnerableLeft', 'score', 'phaseTime']) {
         expect(parseMessage(withState({ [key]: bad })), `${key}=${bad}`).toBeNull();
       }
-      const drones = startRound().drones.map((d, i) => (i === 0 ? { ...d, x: bad } : d));
+      const drones = startRound('normal', 1).drones.map((d, i) => (i === 0 ? { ...d, x: bad } : d));
       expect(parseMessage(withState({ drones }))).toBeNull();
     }
   });
@@ -129,16 +129,16 @@ describe('parseMessage: numbers', () => {
   });
 
   it('rejects a drone target outside its path', () => {
-    const drones = startRound().drones.map((d, i) => (i === 1 ? { ...d, target: 2 } : d));
+    const drones = startRound('normal', 1).drones.map((d, i) => (i === 1 ? { ...d, target: 2 } : d));
     expect(parseMessage(withState({ drones }))).toBeNull();
-    const fractional = startRound().drones.map((d, i) => (i === 0 ? { ...d, target: 0.5 } : d));
+    const fractional = startRound('normal', 1).drones.map((d, i) => (i === 0 ? { ...d, target: 0.5 } : d));
     expect(parseMessage(withState({ drones: fractional }))).toBeNull();
   });
 });
 
 describe('parseMessage: list lengths', () => {
   it('rejects lists that are too long or too short', () => {
-    const base = startRound();
+    const base = startRound('normal', 1);
     expect(parseMessage(withState({ cores: [...base.cores, false] }))).toBeNull();
     expect(parseMessage(withState({ cores: base.cores.slice(1) }))).toBeNull();
     expect(parseMessage(withState({ cores: [] }))).toBeNull();

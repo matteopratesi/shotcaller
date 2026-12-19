@@ -33,7 +33,7 @@ function createBus(): () => Transport {
 }
 
 function snap(sender: string, seq: number, patch: Partial<GameState> = {}): SnapshotMessage {
-  return { type: 'snapshot', version: PROTOCOL_VERSION, sender, seq, state: { ...startRound(), ...patch } };
+  return { type: 'snapshot', version: PROTOCOL_VERSION, sender, seq, state: { ...startRound('normal', 1), ...patch } };
 }
 
 describe('coach tracker', () => {
@@ -133,7 +133,7 @@ describe('player and coach over a fake channel', () => {
     const listener = bus();
     listener.subscribe((d) => received.push(d));
     const player = createPlayerLink(bus(), 'p1');
-    for (let i = 0; i < 6; i++) player.publish(startRound());
+    for (let i = 0; i < 6; i++) player.publish(startRound('normal', 1));
     expect(received.length).toBe(3);
     expect(received.map((m) => (m as SnapshotMessage).seq)).toEqual([0, 1, 2]);
     expect(received.every((m) => (m as SnapshotMessage).sender === 'p1')).toBe(true);
@@ -142,8 +142,8 @@ describe('player and coach over a fake channel', () => {
   it('answers a coach request immediately, without waiting for the next tick', () => {
     const bus = createBus();
     const player = createPlayerLink(bus(), 'p1');
-    player.publish(startRound());
-    player.publish(startRound());
+    player.publish(startRound('normal', 1));
+    player.publish(startRound('normal', 1));
     let now = 0;
     const coach = createCoachLink(bus(), 'c1', () => now);
     expect(coach.view(now).status).toBe('live');
@@ -164,12 +164,12 @@ describe('player and coach over a fake channel', () => {
     const clock = { now: 0 };
     const c1 = createCoachLink(bus(), 'c1', () => clock.now);
     const c2 = createCoachLink(bus(), 'c2', () => clock.now);
-    player.publish(startRound());
+    player.publish(startRound('normal', 1));
     expect(c1.view(0).status).toBe('live');
     expect(c2.view(0).status).toBe('live');
     c1.dispose();
-    expect(() => player.publish(startRound())).not.toThrow();
-    player.publish(startRound());
+    expect(() => player.publish(startRound('normal', 1))).not.toThrow();
+    player.publish(startRound('normal', 1));
     clock.now = 33;
     expect(c2.view(33).status).toBe('live');
   });
@@ -189,13 +189,13 @@ describe('player and coach over a fake channel', () => {
     const clock = { now: 0 };
     const coach = createCoachLink(bus(), 'c1', () => clock.now);
     let player = createPlayerLink(bus(), 'p1');
-    player.publish(startRound());
+    player.publish(startRound('normal', 1));
     expect(coach.view(clock.now).status).toBe('live');
     player.dispose();
     clock.now = 2500;
     expect(coach.view(clock.now).status).toBe('waiting');
     player = createPlayerLink(bus(), 'p2');
-    player.publish(startRound());
+    player.publish(startRound('normal', 1));
     expect(coach.view(clock.now).status).toBe('live');
   });
 
@@ -204,7 +204,7 @@ describe('player and coach over a fake channel', () => {
     const player = createPlayerLink(bus(), 'p1');
     const coach = createCoachLink(bus(), 'c1', () => 0);
     coach.dispose();
-    player.publish(startRound());
+    player.publish(startRound('normal', 1));
     expect(coach.view(0).status).toBe('waiting');
   });
 });

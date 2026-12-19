@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { LevelId } from './levels';
+import type { GameMap } from './maps';
 
 /** Abstract movement intent, independent of any input device. */
 export interface InputState {
@@ -20,6 +22,11 @@ export interface Drone {
 
 export interface GameState {
   readonly phase: Phase;
+  readonly level: LevelId;
+  /** Unsigned 32-bit integer the map is built from. */
+  readonly seed: number;
+  /** Always `mapFor(level, seed)`, except in states made with `startRoundOn`. */
+  readonly map: GameMap;
   /** Player center. */
   readonly x: number;
   readonly y: number;

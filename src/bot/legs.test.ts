@@ -7,7 +7,7 @@ import {
   ROUND_SECONDS,
   coresTaken,
   squareOverlapsRect,
-  startRound,
+  startRoundOn,
   step,
   type GameState,
   type InputState,
@@ -39,7 +39,7 @@ const DT = 1 / 60;
 const NONE = [false, false, false];
 
 function stateAt(x: number, y: number, cores: boolean[] = [false, false, false]): GameState {
-  return { ...startRound(), x, y, cores, drones: startRound().drones.map(() => ({ x: -500, y: -500, target: 0 })) };
+  return { ...startRoundOn(ROUND_MAP), x, y, cores, drones: startRoundOn(ROUND_MAP).drones.map(() => ({ x: -500, y: -500, target: 0 })) };
 }
 
 function routeFrom(x: number, y: number): Route {
@@ -333,7 +333,7 @@ describe('caller words', () => {
 
   it('keep a direction for 0.8 seconds and do not reverse it within 1.5 seconds, unless stuck or escaping', () => {
     // A bot-driven game: every change from a direction to another one is seen on what is shown.
-    let state = startRound();
+    let state = startRoundOn(ROUND_MAP);
     let memory = createBotMemory();
     let shown: WordHold = EMPTY_HOLD;
     let previous: { word: CallWord; age: number } | null = null;
@@ -453,7 +453,7 @@ describe('predictive caller scenarios', () => {
   const droneAt = (x: number, y: number, target: number) => ({ x, y, target });
   /** Only one drone (drone 2 unless said) is on the map; the others are far away. */
   function withDrone(px: number, py: number, drone: { x: number; y: number; target: number }, index = 2): GameState {
-    return { ...stateAt(px, py), drones: startRound().drones.map((_, i) => (i === index ? drone : { x: -5000, y: -5000, target: 0 })) };
+    return { ...stateAt(px, py), drones: startRoundOn(ROUND_MAP).drones.map((_, i) => (i === index ? drone : { x: -5000, y: -5000, target: 0 })) };
   }
   /** The player is at (800, 150) going left; drone 2 comes up from (480, 360) towards its point 0, across the way. */
   const crossing = () => withDrone(800, 150, droneAt(480, 360, 0));
@@ -541,7 +541,7 @@ describe('predictive caller scenarios', () => {
 
   it('learns the stop reaction of a slow player and has no hit', () => {
     // Three words in the open, with no drone around, tell how slow the player is.
-    const settle = playFollower({ ...stateAt(80, 80), drones: startRound().drones.map(() => ({ x: -5000, y: -5000, target: 0 })) }, 8, 0.6);
+    const settle = playFollower({ ...stateAt(80, 80), drones: startRoundOn(ROUND_MAP).drones.map(() => ({ x: -5000, y: -5000, target: 0 })) }, 8, 0.6);
     const caller = settle.memory.caller;
     expect(settle.words.filter((w) => w.word !== null && w.word !== 'wait' && w.word !== 'go').length).toBeGreaterThanOrEqual(3);
     if (caller === null) throw new Error('no caller');
@@ -555,7 +555,7 @@ describe('predictive caller scenarios', () => {
 
   it('estimates the start reaction of players that are 0.3, 0.5 and 0.7 seconds late within 0.08', () => {
     for (const delay of [0.3, 0.5, 0.7]) {
-      const far = { ...stateAt(80, 80), drones: startRound().drones.map(() => ({ x: -5000, y: -5000, target: 0 })) };
+      const far = { ...stateAt(80, 80), drones: startRoundOn(ROUND_MAP).drones.map(() => ({ x: -5000, y: -5000, target: 0 })) };
       const played = playFollower(far, 14, delay);
       expect(played.memory.caller?.model.start ?? 0).toBeGreaterThan(delay - 0.08);
       expect(played.memory.caller?.model.start ?? 0).toBeLessThan(delay + 0.08);
@@ -619,7 +619,7 @@ const SLOW: PlayerStyle = { minDelay: 0.45, maxDelay: 0.7, overshoot: 0.25, slip
 /** A player that obeys the word on screen (the one in `bot.memory.hold`) after a delay, standing still on `wait`. */
 function followGame(index: number, style: PlayerStyle): GameReport {
   const random = generator(SEED + index);
-  let state = startRound();
+  let state = startRoundOn(ROUND_MAP);
   const idleSteps = Math.round(((index % 20) * 0.37) / DT);
   for (let i = 0; i < idleSteps; i++) state = step(state, NO_INPUT, DT);
   let memory = createBotMemory();

@@ -5,7 +5,7 @@ import {
   PLAYER_SIZE,
   ROUND_MAP,
   createState,
-  startRound,
+  startRoundOn,
   step,
   squareOverlapsRect,
   type GameState,
@@ -21,7 +21,7 @@ const DRONE_NEAR = 200;
 const NONE = [false, false, false];
 
 function withPlayer(x: number, y: number, cores: boolean[] = [false, false, false]): GameState {
-  return { ...startRound(), x, y, cores };
+  return { ...startRoundOn(ROUND_MAP), x, y, cores };
 }
 
 describe('grid', () => {
@@ -220,7 +220,7 @@ describe('bot', () => {
   });
 
   it('searches at most 6 times per second, plus once per core taken', () => {
-    let state = startRound();
+    let state = startRoundOn(ROUND_MAP);
     let memory = createBotMemory();
     let seconds = 0;
     let coresTakenSoFar = 0;
@@ -236,7 +236,7 @@ describe('bot', () => {
   });
 
   it('collects the first core on its own', () => {
-    let state = startRound();
+    let state = startRoundOn(ROUND_MAP);
     let memory = createBotMemory();
     for (let i = 0; i < 40 * 60 && state.phase === 'playing' && !state.cores.some(Boolean); i++) {
       const bot = botStep(memory, state, DT);

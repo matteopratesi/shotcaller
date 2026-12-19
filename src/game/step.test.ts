@@ -12,8 +12,9 @@ import {
   ROUND_SECONDS,
   TIME_BONUS_PER_SECOND,
 } from './config';
+import { mapFor } from './mapgen';
 import { ROUND_MAP } from './maps';
-import { coresTaken, createState, enterNaming, startRound } from './state';
+import { coresTaken, createState, enterNaming, startRound, startRoundOn } from './state';
 import { step } from './step';
 import { NO_INPUT, type GameState, type InputState } from './types';
 
@@ -23,7 +24,7 @@ const half = PLAYER_SIZE / 2;
 
 /** A playing state with all drones parked far from the player. */
 function calm(over: Partial<GameState> = {}): GameState {
-  const base = startRound();
+  const base = startRoundOn(ROUND_MAP);
   return {
     ...base,
     drones: base.drones.map(() => ({ x: 1500, y: 880, target: 0 })),
@@ -114,12 +115,12 @@ describe('phases', () => {
       released: true,
     };
     const fresh = step(dirty, press({ up: true }), DT);
-    expect(fresh).toEqual(startRound());
+    expect(fresh).toEqual(startRound(dirty.level, dirty.seed));
     expect(fresh.timeLeft).toBe(ROUND_SECONDS);
     expect(fresh.hits).toBe(0);
     expect(fresh.score).toBe(0);
     expect(coresTaken(fresh)).toBe(0);
-    expect({ x: fresh.x, y: fresh.y }).toEqual(ROUND_MAP.playerStart);
+    expect({ x: fresh.x, y: fresh.y }).toEqual(fresh.map.playerStart);
   });
 });
 
@@ -198,22 +199,22 @@ describe('walls with large time steps', () => {
 
 describe('drones', () => {
   it('cover the full distance with a large dt', () => {
-    const s = step(startRound(), NO_INPUT, 5);
+    const s = step(startRoundOn(ROUND_MAP), NO_INPUT, 5);
     expect(s.drones[0]?.x).toBeCloseTo(690, 6);
     expect(s.drones[0]?.y).toBeCloseTo(840, 6);
   });
 
   it('give the same result for many laps as for the remainder', () => {
     const lap = 80 + 120 + 80 + 120;
-    const a = step(startRound(), NO_INPUT, 3.5);
-    const b = step(startRound(), NO_INPUT, 3.5 + (lap * 1000) / DRONE_SPEED);
+    const a = step(startRoundOn(ROUND_MAP), NO_INPUT, 3.5);
+    const b = step(startRoundOn(ROUND_MAP), NO_INPUT, 3.5 + (lap * 1000) / DRONE_SPEED);
     expect(b.drones[0]?.x).toBeCloseTo(a.drones[0]?.x ?? NaN, 3);
     expect(b.drones[0]?.y).toBeCloseTo(a.drones[0]?.y ?? NaN, 3);
   });
 
   it('move along their path at constant speed', () => {
     let s = calm();
-    s = { ...s, drones: startRound().drones };
+    s = { ...s, drones: startRoundOn(ROUND_MAP).drones };
     const path = ROUND_MAP.dronePaths[1] ?? [];
     const a = path[0];
     const b = path[1];
@@ -233,7 +234,7 @@ describe('drones', () => {
       const q = path[(i + 1) % path.length];
       if (q) length += Math.hypot(q.x - p.x, q.y - p.y);
     });
-    let s: GameState = { ...startRound(), x: 100, y: 100 };
+    let s: GameState = { ...startRoundOn(ROUND_MAP), x: 100, y: 100 };
     const steps = Math.round((length / DRONE_SPEED) * 60);
     for (let i = 0; i < steps; i++) s = { ...step(s, NO_INPUT, DT), timeLeft: 70, invulnerableLeft: 9 };
     const first = path[0];
@@ -320,7 +321,7 @@ describe('end of round and score', () => {
 });
 
 describe('naming phase', () => {
-  const naming = enterNaming({ ...startRound(), phase: 'end', score: 3000 });
+  const naming = enterNaming({ ...startRoundOn(ROUND_MAP), phase: 'end', score: 3000 });
 
   it('keeps the results and resets the phase clock', () => {
     expect(naming.phase).toBe('naming');
@@ -361,5 +362,70 @@ describe('determinism', () => {
       return states;
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe('levels', () => {
+  const parked = (level: 'easy' | 'normal' | 'hard' | 'death'): GameState => {
+    const base = startRoundOn(ROUND_MAP, level);
+    return { ...base, x: 100, y: 100, drones: base.drones.map(() => ({ x: 1500, y: 880, target: 0 })) };
+  };
+
+  it('ends the round on the first hit at death', () => {
+    const before = droneOnPlayer({ ...parked('death'), cores: [true, true, false] });
+    const after = step(before, NO_INPUT, DT);
+    expect(after.phase).toBe('end');
+    expect(after.hits).toBe(1);
+    expect(after.timeLeft).toBeCloseTo(before.timeLeft - DT, 9);
+    expect(after.score).toBe(2 * CORE_SCORE);
+  });
+
+  it('keeps going after ten hits at normal', () => {
+    let s = parked('normal');
+    for (let i = 0; i < 10; i++) {
+      s = step(droneOnPlayer({ ...s, invulnerableLeft: 0 }), NO_INPUT, DT);
+      expect(s.phase).toBe('playing');
+    }
+    expect(s.hits).toBe(10);
+  });
+
+  it('moves drones 170 units in a second at hard', () => {
+    let s: GameState = { ...startRoundOn(ROUND_MAP, 'hard'), x: 100, y: 100, invulnerableLeft: 9 };
+    const a = ROUND_MAP.dronePaths[1]?.[0];
+    if (a === undefined) throw new Error('bad path');
+    for (let i = 0; i < 60; i++) s = { ...step(s, NO_INPUT, DT), invulnerableLeft: 9 };
+    const d = s.drones[1];
+    expect(Math.hypot((d?.x ?? 0) - a.x, (d?.y ?? 0) - a.y)).toBeCloseTo(170, 5);
+  });
+
+  it('changes seed and map, and keeps the level, after returning to the title', () => {
+    const playing = startRound('hard', 3);
+    const ended = step({ ...playing, timeLeft: DT }, NO_INPUT, DT);
+    expect(ended.phase).toBe('end');
+    const title = step(ended, NO_INPUT, END_AUTO_RETURN_SECONDS);
+    expect(title.phase).toBe('title');
+    expect(title.level).toBe('hard');
+    expect(title.seed).not.toBe(playing.seed);
+    expect(title.map).not.toBe(playing.map);
+    expect(title.map).toEqual(mapFor('hard', title.seed));
+  });
+
+  it('plays two games in a row identically from the same seed', () => {
+    const run = (): GameState[] => {
+      let s = createState(5, 'hard');
+      const states: GameState[] = [];
+      for (let i = 0; i < 4000; i++) {
+        s = step(
+          s,
+          press({ right: i % 40 < 25, down: i % 30 < 12, left: i % 40 >= 30, up: i % 30 >= 22 }),
+          0.1,
+        );
+        states.push(s);
+      }
+      return states;
+    };
+    const a = run();
+    expect(a).toEqual(run());
+    expect(new Set(a.map((s) => s.seed)).size).toBeGreaterThan(2);
   });
 });
