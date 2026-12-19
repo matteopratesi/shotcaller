@@ -8,7 +8,8 @@ export interface InputState {
   readonly down: boolean;
 }
 
-export type Phase = 'title' | 'playing' | 'end';
+/** `naming` follows `end` when the finished game earned a place on the leaderboard. */
+export type Phase = 'title' | 'playing' | 'end' | 'naming';
 
 export interface Drone {
   readonly x: number;

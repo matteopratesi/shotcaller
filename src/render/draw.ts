@@ -154,8 +154,8 @@ export function render(
     drawTitle(c, w, h, solo);
     return;
   }
-  if (state.phase === 'end') {
-    drawEnd(c, state, w, h, true, solo);
+  if (state.phase === 'end' || state.phase === 'naming') {
+    drawEnd(c, state, w, h, state.phase === 'end', solo);
     return;
   }
   const view = fitView(w, h);

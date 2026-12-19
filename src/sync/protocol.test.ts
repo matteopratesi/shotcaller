@@ -80,6 +80,7 @@ describe('parseMessage: invalid shapes', () => {
     expect(parseMessage(snapshot({ state: null }))).toBeNull();
     expect(parseMessage(snapshot({ state: [] }))).toBeNull();
     expect(parseMessage(withState({ phase: 'paused' }))).toBeNull();
+    expect((parseMessage(withState({ phase: 'naming' })) as SnapshotMessage).state.phase).toBe('naming');
     expect(parseMessage(withState({ x: '10' }))).toBeNull();
     expect(parseMessage(withState({ released: 1 }))).toBeNull();
     expect(parseMessage(withState({ cores: [1, 0, 1] }))).toBeNull();
