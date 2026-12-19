@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
+import { startRound } from '../game';
 import { DEMO_PROMPT } from './caller';
+import { levelColor } from './draw';
 import { PANEL_MAX_SHARE, PANEL_MIN_CSS_PX, PANEL_SHARE, soloLayout } from './solo';
 
 /** Fake measure: every character is 0.6 em wide. */
@@ -41,6 +43,7 @@ describe('soloLayout', () => {
           ['SOLO', t.label],
           ['88', t.timer],
           ['10/10', t.cores],
+          ['DEATH MODE', t.level],
           ['RIGHT', t.word],
           ['DEMO', t.demoLabel],
           [DEMO_PROMPT, t.demoPrompt],
@@ -56,5 +59,12 @@ describe('soloLayout', () => {
 
   it('is exactly 22% on a wide window', () => {
     expect(soloLayout(1920, 600, 1, measure).panel.width).toBeCloseTo(422.4, 6);
+  });
+});
+
+describe('level name', () => {
+  it('uses the colour of the drones at death mode and the secondary colour elsewhere', () => {
+    expect(levelColor(startRound('death', 1))).toBe('#ff4d5e');
+    for (const level of ['easy', 'normal', 'hard'] as const) expect(levelColor(startRound(level, 1))).toBe('#8a91a5');
   });
 });

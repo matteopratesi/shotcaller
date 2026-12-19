@@ -3,15 +3,17 @@ import {
   CORE_RADIUS,
   DRONE_RADIUS,
   END_LOCK_SECONDS,
-  LIGHT_RADIUS,
+  LEVELS,
   PLAYER_SIZE,
-  ROUND_MAP,
   coresTaken,
+  type GameMap,
   type GameState,
 } from '../game';
 
 export const DARK = '#0b0d12';
 const FONT = 'system-ui, sans-serif';
+const DRONE_COLOR = '#ff4d5e';
+const SECONDARY_COLOR = '#8a91a5';
 
 export interface View {
   readonly scale: number;
@@ -20,9 +22,9 @@ export interface View {
 }
 
 /** Fits the whole map into the canvas, keeping its aspect ratio. */
-export function fitView(w: number, h: number): View {
-  const scale = Math.min(w / ROUND_MAP.width, h / ROUND_MAP.height);
-  return { scale, ox: (w - ROUND_MAP.width * scale) / 2, oy: (h - ROUND_MAP.height * scale) / 2 };
+export function fitView(map: GameMap, w: number, h: number): View {
+  const scale = Math.min(w / map.width, h / map.height);
+  return { scale, ox: (w - map.width * scale) / 2, oy: (h - map.height * scale) / 2 };
 }
 
 export function text(
@@ -82,19 +84,19 @@ export function drawEnd(
 export function drawWorld(c: CanvasRenderingContext2D, state: GameState, view: View): void {
   const { scale, ox, oy } = view;
   c.fillStyle = '#1b2133';
-  c.fillRect(ox, oy, ROUND_MAP.width * scale, ROUND_MAP.height * scale);
+  c.fillRect(ox, oy, state.map.width * scale, state.map.height * scale);
   c.fillStyle = '#5b6a8f';
-  for (const wall of ROUND_MAP.walls) {
+  for (const wall of state.map.walls) {
     c.fillRect(ox + wall.x * scale, oy + wall.y * scale, wall.w * scale, wall.h * scale);
   }
-  ROUND_MAP.cores.forEach((core, i) => {
+  state.map.cores.forEach((core, i) => {
     if (state.cores[i]) return;
     c.fillStyle = '#4dffd0';
     c.beginPath();
     c.arc(ox + core.x * scale, oy + core.y * scale, CORE_RADIUS * scale, 0, Math.PI * 2);
     c.fill();
   });
-  c.fillStyle = '#ff4d5e';
+  c.fillStyle = DRONE_COLOR;
   for (const drone of state.drones) {
     c.beginPath();
     c.arc(ox + drone.x * scale, oy + drone.y * scale, DRONE_RADIUS * scale, 0, Math.PI * 2);
@@ -112,7 +114,7 @@ function drawDarkness(
 ): void {
   const cx = view.ox + state.x * view.scale;
   const cy = view.oy + state.y * view.scale;
-  const radius = LIGHT_RADIUS * view.scale;
+  const radius = LEVELS[state.level].lightRadius * view.scale;
   const gradient = c.createRadialGradient(cx, cy, radius * 0.55, cx, cy, radius);
   gradient.addColorStop(0, 'rgba(11, 13, 18, 0)');
   gradient.addColorStop(1, 'rgba(11, 13, 18, 1)');
@@ -133,9 +135,20 @@ export function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: 
   );
 }
 
+/** Colour of the level name: the colour of the drones at death mode, else the secondary text colour. */
+export function levelColor(state: GameState): string {
+  return state.level === 'death' ? DRONE_COLOR : SECONDARY_COLOR;
+}
+
+/** Writes the name of the level, small, centered at (x, y). */
+export function drawLevelName(c: CanvasRenderingContext2D, state: GameState, x: number, y: number, size: number): void {
+  text(c, LEVELS[state.level].label, x, y, size, levelColor(state), 'bold');
+}
+
 function drawHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
   const u = Math.min(w, h * 1.6) / 100;
   text(c, String(Math.ceil(state.timeLeft)), w / 2, u * 4, u * 6, '#ffffff', 'bold');
+  drawLevelName(c, state, w / 2, u * 13, u * 2);
   text(c, `${coresTaken(state)}/${state.cores.length}`, w / 2, u * 9.5, u * 3, '#4dffd0', 'bold');
 }
 
@@ -158,7 +171,7 @@ export function render(
     drawEnd(c, state, w, h, state.phase === 'end', solo);
     return;
   }
-  const view = fitView(w, h);
+  const view = fitView(state.map, w, h);
   drawWorld(c, state, view);
   drawDarkness(c, state, view, w, h);
   drawPlayer(c, state, view);
