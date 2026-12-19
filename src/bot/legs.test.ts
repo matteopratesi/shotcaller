@@ -5,13 +5,10 @@ import {
   PLAYER_SIZE,
   DRONE_SPEED,
   ROUND_MAP,
-  ROUND_SECONDS,
-  coresTaken,
   squareOverlapsRect,
   startRoundOn,
   step,
   type GameState,
-  type InputState,
 } from '../game';
 import { botStep, createBotMemory, inputFor, REPLANS_PER_SECOND, type BotMemory } from './bot';
 import {
@@ -34,6 +31,7 @@ import { droneTimeline, followAct, gapTo, holdAct, simulate } from './sim';
 import { gridFor, buildGrid, cellCenter, isSwept } from './grid';
 import { MIN_LEG, legTurnSucceeds, legUnit, segmentClear, withoutHop, type Leg } from './legs';
 import { findRoute, type Direction, type Route } from './route';
+import { IMPRECISE, PRECISE, SLOW, followGame, type GameReport, type PlayerStyle } from './players.testkit';
 import { oppositeOf } from './legs';
 
 const DT = 1 / 60;
@@ -608,153 +606,6 @@ describe('predictive caller scenarios', () => {
   });
 });
 
-/** Fixed seed of the random choices (delays and slips) of the imprecise and the slow player. */
-const SEED = 4000;
-
-/** Small deterministic generator (mulberry32) for the imprecise player. */
-function generator(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-interface GameReport {
-  readonly cores: number;
-  readonly seconds: number;
-  /** Changes of the direction on screen, `wait` and `go` not counted. */
-  readonly changes: number;
-  /** Words that came on screen, `wait` and `go` included. */
-  readonly words: number;
-  readonly waits: number;
-  /** Waits that stayed on screen less than 0.35 seconds. */
-  readonly shortWaits: number;
-  readonly escapes: number;
-  /** Times a drone hit the player. */
-  readonly hits: number;
-  /** Longest time, in seconds, without taking a core. */
-  readonly longestWithoutCore: number;
-  /** Words that left the screen sooner than the calm rules allow. */
-  readonly rushed: number;
-}
-
-interface PlayerStyle {
-  readonly minDelay: number;
-  readonly maxDelay: number;
-  /** Seconds the old key is held after a turn. */
-  readonly overshoot: number;
-  /** Chance per second of being pushed 20 units to the side. */
-  readonly slipsPerSecond: number;
-}
-
-const PRECISE: PlayerStyle = { minDelay: 0.3, maxDelay: 0.3, overshoot: 0, slipsPerSecond: 0 };
-const IMPRECISE: PlayerStyle = { minDelay: 0.3, maxDelay: 0.5, overshoot: 0.2, slipsPerSecond: 0.05 };
-const SLOW: PlayerStyle = { minDelay: 0.45, maxDelay: 0.7, overshoot: 0.25, slipsPerSecond: 0.05 };
-
-/** A player that obeys the word on screen (the one in `bot.memory.hold`) after a delay, standing still on `wait`. */
-function followGame(index: number, style: PlayerStyle): GameReport {
-  const random = generator(SEED + index);
-  let state = startRoundOn(ROUND_MAP);
-  const idleSteps = Math.round(((index % 20) * 0.37) / DT);
-  for (let i = 0; i < idleSteps; i++) state = step(state, NO_INPUT, DT);
-  let memory = createBotMemory();
-  let shownWord: CallWord | null = null;
-  let lastAge = 0;
-  const heard: { at: number; word: CallWord | null }[] = [];
-  let heardWord: CallWord | null = null;
-  let pressed: Direction | null = null;
-  let releaseOld: { dir: Direction; until: number } | null = null;
-  let changes = 0;
-  let words = 0;
-  let waits = 0;
-  let shortWaits = 0;
-  let escapes = 0;
-  let rushed = 0;
-  let lastDirection: Direction | null = null;
-  let coresSoFar = 0;
-  let sinceCore = 0;
-  let longestWithoutCore = 0;
-  let time = 0;
-  const isDirection = (w: CallWord | null): w is Direction => w !== null && w !== 'wait' && w !== 'go';
-  const maxSteps = Math.ceil((ROUND_SECONDS + 5) / DT);
-  for (let i = 0; i < maxSteps && state.phase === 'playing'; i++) {
-    const bot = botStep(memory, state, DT);
-    memory = bot.memory;
-    const word = memory.hold.word;
-    if (word !== shownWord) {
-      // What leaves the screen has been there long enough, unless an escape or an unblock made it go.
-      const shownFor = lastAge;
-      const excused = bot.escape || memory.caller?.unblocks === true;
-      if (isDirection(shownWord) && isDirection(word) && !excused) {
-        const needed = word === oppositeOf(shownWord) ? FLIP_SECONDS : MIN_WORD_SECONDS;
-        if (shownFor < needed - 2 * DT) rushed++;
-      }
-      // `wait` is a danger and comes at once, even over a `go`: only a direction must wait for them.
-      if ((shownWord === 'wait' || shownWord === 'go') && isDirection(word) && !excused && shownFor < 0.3 - 2 * DT) rushed++;
-      if (shownWord === 'wait' && shownFor < 0.35) shortWaits++;
-      shownWord = word;
-      words++;
-      if (word === 'wait') waits++;
-      if (bot.escape) escapes++;
-      if (isDirection(word)) {
-        if (lastDirection !== null && lastDirection !== word) changes++;
-        lastDirection = word;
-      }
-      const delay = style.minDelay + random() * (style.maxDelay - style.minDelay);
-      heard.push({ at: time + delay, word });
-    }
-    lastAge = memory.hold.age;
-    while (heard.length > 0 && (heard[0]?.at ?? Infinity) <= time) {
-      const event = heard.shift();
-      heardWord = event?.word ?? null;
-      if (isDirection(heardWord)) {
-        // Only at a turn (a change of axis) the old key stays down too long.
-        const turn = pressed !== null && (pressed === 'left' || pressed === 'right') !== (heardWord === 'left' || heardWord === 'right');
-        if (pressed !== null && turn && style.overshoot > 0) {
-          releaseOld = { dir: pressed, until: time + style.overshoot };
-        }
-        pressed = heardWord;
-      }
-    }
-    let input: InputState = NO_INPUT;
-    if (heardWord !== null && heardWord !== 'wait') {
-      // After a turn the old key stays down a little too long, together with the new one.
-      const now = inputFor(pressed);
-      const old = releaseOld !== null && time < releaseOld.until ? inputFor(releaseOld.dir) : NO_INPUT;
-      input = {
-        left: now.left || old.left,
-        right: now.right || old.right,
-        up: now.up || old.up,
-        down: now.down || old.down,
-      };
-    }
-    if (releaseOld !== null && time >= releaseOld.until) releaseOld = null;
-    state = step(state, input, DT);
-    if (random() < style.slipsPerSecond * DT && pressed !== null) {
-      const u = unit(pressed);
-      const sign = random() < 0.5 ? 1 : -1;
-      const x = state.x - u.y * 20 * sign;
-      const y = state.y + u.x * 20 * sign;
-      if (!squareOverlapsAnyWall(x, y) && x > 20 && y > 20 && x < ROUND_MAP.width - 20 && y < ROUND_MAP.height - 20) {
-        state = { ...state, x, y };
-      }
-    }
-    time += DT;
-    const cores = coresTaken(state);
-    if (cores > coresSoFar) {
-      coresSoFar = cores;
-      sinceCore = 0;
-    } else {
-      sinceCore += DT;
-      longestWithoutCore = Math.max(longestWithoutCore, sinceCore);
-    }
-  }
-  return { cores: coresTaken(state), seconds: time, changes, words, waits, shortWaits, escapes, hits: state.hits, longestWithoutCore, rushed };
-}
 
 interface Summary {
   readonly cores: number;
@@ -770,7 +621,7 @@ interface Summary {
 }
 
 function summarize(style: PlayerStyle): Summary {
-  const games = Array.from({ length: 20 }, (_, i) => followGame(i, style));
+  const games = Array.from({ length: 20 }, (_, i) => followGame(startRoundOn(ROUND_MAP), i, style));
   const total = (pick: (g: GameReport) => number): number => games.reduce((a, g) => a + pick(g), 0);
   const seconds = total((g) => g.seconds);
   return {
