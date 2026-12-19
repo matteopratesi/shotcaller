@@ -6,3 +6,4 @@ export * from './maps';
 export { createState, startRound, enterNaming, coresTaken } from './state';
 export { step, moveDrone } from './step';
 export * from './levels';
+export * from './mapgen';
