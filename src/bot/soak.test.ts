@@ -97,9 +97,12 @@ describe('bot soak', () => {
     }
 
     const window = Math.min(20, Math.floor(games / 2));
-    const first = mean(results.slice(0, window).map((r) => r.millis));
-    const lastTimes = mean(results.slice(games - window).map((r) => r.millis));
-    expect(lastTimes / first).toBeLessThan(MAX_TIME_RATIO);
+    // A single game has no later games to compare with: the ratio would be NaN.
+    if (window > 0) {
+      const first = mean(results.slice(0, window).map((r) => r.millis));
+      const lastTimes = mean(results.slice(games - window).map((r) => r.millis));
+      expect(lastTimes / first).toBeLessThan(MAX_TIME_RATIO);
+    }
 
     expect(averageCores).toBeGreaterThanOrEqual(MIN_AVERAGE_CORES);
     expect(averageHits).toBeLessThanOrEqual(MAX_AVERAGE_HITS);

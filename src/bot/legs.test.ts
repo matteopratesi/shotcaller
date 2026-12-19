@@ -502,6 +502,7 @@ describe('predictive caller scenarios', () => {
       }
     }
     expect(free).toBeLessThan(Infinity);
+    expect(go.t - free).toBeGreaterThanOrEqual(-DT);
     expect(go.t - free).toBeLessThanOrEqual(0.5);
     expect(go.t - wait.t).toBeGreaterThanOrEqual(0.4 - DT);
     const after = played.words.filter((w) => w.t > go.t && w.t <= go.t + 1);
@@ -774,7 +775,7 @@ describe('followability', () => {
     expectCalm(r);
   });
 
-  it('an imprecise player (late, overshooting, slipping) takes at least 2.6 cores, with at most 0.6 hits', () => {
+  it('an imprecise player (late, overshooting, slipping) takes at least 2.6 cores, with at most 1 hit', () => {
     const r = summarize(IMPRECISE);
     report('imprecise', r);
     expect(r.cores).toBeGreaterThanOrEqual(2.6);
