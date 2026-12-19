@@ -7,7 +7,8 @@ const DT = 1 / 60;
 const MARGIN_SECONDS = 5;
 const MAX_STILL_SECONDS = 5;
 const STILL_RADIUS = 10;
-const MIN_AVERAGE_CORES = 2.5;
+const MIN_AVERAGE_CORES = 3;
+const MAX_AVERAGE_HITS = 0.1;
 const MAX_TIME_RATIO = 1.5;
 
 /** Number of games: 5 in `npm test`, 200 with `npm run soak` (SOAK_GAMES=200). */
@@ -19,6 +20,7 @@ function gameCount(): number {
 
 interface GameResult {
   readonly cores: number;
+  readonly hits: number;
   readonly seconds: number;
   readonly longestStill: number;
   readonly sawNaN: boolean;
@@ -62,6 +64,7 @@ function playGame(index: number): GameResult {
   }
   return {
     cores: coresTaken(state),
+    hits: state.hits,
     seconds,
     longestStill,
     sawNaN,
@@ -81,8 +84,9 @@ describe('bot soak', () => {
     const results = Array.from({ length: games }, (_, i) => playGame(i));
     const totalSeconds = (performance.now() - started) / 1000;
     const averageCores = mean(results.map((r) => r.cores));
+    const averageHits = mean(results.map((r) => r.hits));
     console.log(
-      `soak: ${games} games, average cores ${averageCores.toFixed(2)}, total time ${totalSeconds.toFixed(1)} s`,
+      `soak: ${games} games, average cores ${averageCores.toFixed(2)}, average hits ${averageHits.toFixed(2)}, total time ${totalSeconds.toFixed(1)} s`,
     );
 
     for (const r of results) {
@@ -98,5 +102,6 @@ describe('bot soak', () => {
     expect(lastTimes / first).toBeLessThan(MAX_TIME_RATIO);
 
     expect(averageCores).toBeGreaterThanOrEqual(MIN_AVERAGE_CORES);
+    expect(averageHits).toBeLessThanOrEqual(MAX_AVERAGE_HITS);
   });
 });
