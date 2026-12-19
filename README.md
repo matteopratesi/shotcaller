@@ -58,11 +58,11 @@ After a real game (not the demo, not the endless run) with more than 0 points th
 
 Open `index.html?role=board`, or press **Open leaderboard** on the title of the player window (if the browser blocks the popup, a line says to open `?role=board` by hand). To use it on a third screen, open that address in a window of the same browser and profile as the player, drag the window to the third screen and make it full screen (F11). It shows one level at a time, in turn every 10 seconds, with the level name under the title: today's top 10 and the all-time top 10 of the two-player mode for that level, and a smaller all-time top 5 of solo. The board jumps to the level of a new score. `?level=easy|normal|hard|death` keeps it on one level. A row reads `#1  LUCA & MARA  3,850  3/3` (place, names, points, cores). A score just saved is highlighted for 10 seconds. The board updates by itself when another window changes the archive (the `storage` event), with no reload. With no scores it says "No scores yet. Be the first!".
 
-To delete a row (operator): click the row to select it, press Delete or Backspace to remove it from the archive, Esc to deselect. There is no confirmation.
+To delete a row (operator), the board must be opened with `?role=board&edit=1`: click the row to select it, press Delete or Backspace to remove it from the archive, Esc to deselect. There is no confirmation. The **Open leaderboard** button of the title opens the board without `edit`, so there clicks and keys delete nothing.
 
 ### Where the data is
 
-Scores are saved only in this browser, on this PC, in `localStorage` under the key `shotcaller-scores-v1`: a JSON array of at most 500 entries (the lowest are dropped first), each with `id`, `mode` (`duo` or `solo`), `level` (`easy`, `normal`, `hard` or `death`), `player`, `coach` (empty in solo), `score`, `cores`, `secondsLeft`, `hits`, `day` (local `YYYY-MM-DD`) and `at` (milliseconds). Rankings are per level: a score only competes with the ones of its own level, and today's top 10 is per level too. Ties are broken by more seconds left, then by the older score. Every entry is validated when read: invalid ones are ignored and a broken JSON counts as an empty archive. If `localStorage` is missing, names are not asked and the game goes on without saving. If it is full, names are asked, then the screen says `NOT SAVED` and the game goes on. Clearing the site data of the browser clears the leaderboard.
+Scores are saved only in this browser, on this PC, in `localStorage` under the key `shotcaller-scores-v2`: a JSON array of at most 500 entries (the lowest are dropped first), each with `id`, `mode` (`duo` or `solo`), `level` (`easy`, `normal`, `hard` or `death`), `player`, `coach` (empty in solo), `score`, `cores`, `secondsLeft`, `hits`, `day` (local `YYYY-MM-DD`) and `at` (milliseconds). Rankings are per level: a score only competes with the ones of its own level, and today's top 10 is per level too. Ties are broken by more seconds left, then by the older score. Every entry is validated when read: invalid ones are ignored and a broken JSON counts as an empty archive. If `localStorage` is missing, names are not asked and the game goes on without saving. If it is full, names are asked, then the screen says `NOT SAVED` and the game goes on. Clearing the site data of the browser clears the leaderboard. An archive `shotcaller-scores-v1` left by an earlier version is read only while `v2` does not exist, and it is never modified.
 
 ## Demo
 
@@ -87,7 +87,7 @@ npm run soak
 npm run build
 ```
 
-`npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level, the bot alone and the fake players, and takes about 1.5 minutes (76 s measured). It sets an environment variable, so it needs a POSIX shell.
+`npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level with the bot alone and on 20 maps per level for each style of fake player, and takes about 1.5 minutes (76 s measured). It sets an environment variable, so it needs a POSIX shell.
 
 The static build is written to `dist/` (`npm run preview` serves it).
 
