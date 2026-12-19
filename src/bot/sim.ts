@@ -103,6 +103,8 @@ export interface SimContext {
   readonly legs: readonly Leg[];
   /** The leg the player is on when the simulation starts. */
   readonly index: number;
+  /** Seconds the first turn comes later still: the word of the turn cannot be on screen yet. */
+  readonly firstTurnLate?: number;
 }
 
 export interface SimResult {
@@ -157,8 +159,14 @@ interface Follow {
   blocked: number;
 }
 
+/** The leg whose turn is late, and by how long. */
+interface Late {
+  readonly index: number;
+  readonly seconds: number;
+}
+
 /** Direction pressed while following, after turning whatever legs are due. */
-function followDirection(follow: Follow, legs: readonly Leg[], p: Vec, shift: number): Direction | null {
+function followDirection(follow: Follow, legs: readonly Leg[], p: Vec, shift: number, first: Late): Direction | null {
   for (;;) {
     const leg = legs[follow.index];
     if (leg === undefined) return null;
@@ -166,7 +174,7 @@ function followDirection(follow: Follow, legs: readonly Leg[], p: Vec, shift: nu
     const travel = axisTravel(leg, p);
     const due =
       leg.overrun === undefined
-        ? travel >= leg.length + shift * PLAYER_SPEED
+        ? travel >= leg.length + (shift + (follow.index === first.index ? first.seconds : 0)) * PLAYER_SPEED
         : follow.blocked >= WALL_LATE || travel >= leg.length + leg.overrun + 30;
     if (!due) return leg.dir;
     follow.index += 1;
@@ -192,6 +200,7 @@ export function simulate(
   let hitAt = Infinity;
   let minGap = Infinity;
   const follow: Follow = { index: context.index, blocked: 0 };
+  const late: Late = { index: context.index, seconds: context.firstTurnLate ?? 0 };
   const look = (): void => {
     if (time < immune - 1e-9) return;
     for (let i = 0; i < timeline.count; i++) {
@@ -205,7 +214,7 @@ export function simulate(
     let left = act.seconds;
     while (left > 1e-9) {
       const dt = Math.min(SIM_STEP, left);
-      const dir = act.kind === 'hold' ? act.dir : followDirection(follow, context.legs, p, act.shift);
+      const dir = act.kind === 'hold' ? act.dir : followDirection(follow, context.legs, p, act.shift, late);
       if (dir !== null) {
         const next = move(p, dir, PLAYER_SPEED * dt);
         const moved = Math.abs(next.x - p.x) + Math.abs(next.y - p.y);

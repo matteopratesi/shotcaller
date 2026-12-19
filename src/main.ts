@@ -105,13 +105,14 @@ function advance(): void {
     state = step(frame.state, frame.input, STEP_SECONDS);
     if (before === 'playing' && state.phase === 'end') gamesPlayed += 1;
     if (role === 'solo') {
-      let said = frame.advice;
-      if (!demo.active) {
+      if (demo.active) {
+        wordHold = state.phase === 'playing' ? holdWord(wordHold, frame.advice, STEP_SECONDS) : EMPTY_HOLD;
+      } else {
+        // The caller needs to know what the player reads and since when: it keeps the word on screen.
         const bot = botStep(soloMemory, state, STEP_SECONDS);
         soloMemory = bot.memory;
-        said = bot.advice;
+        wordHold = state.phase === 'playing' ? bot.memory.hold : EMPTY_HOLD;
       }
-      wordHold = state.phase === 'playing' ? holdWord(wordHold, said, STEP_SECONDS) : EMPTY_HOLD;
     }
     playerLink?.publish(state);
     accumulator -= STEP_SECONDS;

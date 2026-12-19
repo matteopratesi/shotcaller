@@ -335,7 +335,9 @@ export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap = ROUND_MA
   const u = UNIT[second.dir];
   const reach = Math.min(second.length, HOP_MAX);
   if (!segmentClear(p, { x: p.x + u.x * reach, y: p.y + u.y * reach }, map, 0)) return legs;
+  const lastLeg = legs[legs.length - 1] === second;
   if (wordOf(p, second.to) !== second.dir || lengthOf(p, second.to) < 1) return legs;
+  if (!skewOk(p, second.to, lastLeg ? MAX_FINAL_SKEW : MAX_SKEW)) return legs;
   return [{ ...second, from: p, length: lengthOf(p, second.to) }, ...legs.slice(2)];
 }
 

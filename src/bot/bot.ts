@@ -1,28 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { NO_INPUT, type GameState, type InputState } from '../game';
-import { advise, rerouteCaller, type CallWord, type CallerMemory } from './caller';
+import { EMPTY_HOLD, advise, holdWord, predictedStart, rerouteCaller, type CallWord, type CallerMemory, type WordHold } from './caller';
 import { ROUND_GRID, type Grid } from './grid';
 import { withoutHop } from './legs';
 import { findRoute, type Direction, type Route } from './route';
-import { walk } from './sim';
 
 /** The route is recomputed, when the player strays from it, at most this many times per second... */
 export const REPLANS_PER_SECOND = 6;
 /** ...or right away when the target core changes. */
 export const REPLAN_INTERVAL = 1 / REPLANS_PER_SECOND;
 /** Longest uninterrupted `wait`; after it the bot goes on for `SUPPRESS_WAIT_SECONDS`. */
-export const MAX_WAIT_SECONDS = 2;
+export const MAX_WAIT_SECONDS = 4;
 export const SUPPRESS_WAIT_SECONDS = 1.5;
-/** Seconds the player is thought to go on in its direction before it can react to a new word. */
-const REACTION_GUESS = 0.35;
-
-/** Where the player will be when it can react to a new word: the route starts from there. */
-function predictedStart(state: GameState, memory: BotMemory, caller: CallerMemory | null): { x: number; y: number } {
-  const word = caller?.word ?? null;
-  const here = { x: state.x, y: state.y };
-  return word === null || memory.waiting ? here : walk(here, word, REACTION_GUESS);
-}
-
 /** Everything the bot remembers between two steps. Passed in and returned, never global. */
 export interface BotMemory {
   readonly route: Route | null;
@@ -36,6 +25,8 @@ export interface BotMemory {
   readonly suppressLeft: number;
   /** What the caller remembers: the leg, the word, the stuck clock. */
   readonly caller: CallerMemory | null;
+  /** The word the player reads and for how long: what the caller must know. */
+  readonly hold: WordHold;
 }
 
 export interface BotStep {
@@ -48,7 +39,7 @@ export interface BotStep {
 }
 
 export function createBotMemory(): BotMemory {
-  return { route: null, sinceReplan: 0, replans: 0, waiting: false, waitedFor: 0, suppressLeft: 0, caller: null };
+  return { route: null, sinceReplan: 0, replans: 0, waiting: false, waitedFor: 0, suppressLeft: 0, caller: null, hold: EMPTY_HOLD };
 }
 
 export function inputFor(direction: Direction | null): InputState {
@@ -75,28 +66,30 @@ export function botStep(
 
   let { route, sinceReplan, replans, caller } = memory;
   sinceReplan += dt;
-  const context = (c: CallerMemory | null) => ({
+  const context = (c: CallerMemory | null, seconds: number) => ({
     waiting: memory.waiting,
     suppressWait: memory.suppressLeft > 0,
     caller: c,
-    dt,
+    dt: seconds,
+    hold: memory.hold,
   });
   const targetTaken = route !== null && state.cores[route.core] === true;
-  let advice = route === null || targetTaken ? null : advise(state, grid, route, context(caller));
+  let advice = route === null || targetTaken ? null : advise(state, grid, route, context(caller, dt));
+  if (advice !== null) caller = advice.caller;
   const mustReplan = route === null || targetTaken;
   const strayed = advice === null || advice.offRoute;
-  if (mustReplan || (strayed && sinceReplan >= REPLAN_INTERVAL - 1e-9)) {
-    const from = predictedStart(state, memory, caller);
+  if (mustReplan || advice?.replan === true || (strayed && sinceReplan >= REPLAN_INTERVAL - 1e-9)) {
+    const from = predictedStart(state, caller, memory.hold);
     route = findRoute(grid, from.x, from.y, state.cores);
     if (route !== null) route = { ...route, legs: withoutHop(route.legs, from) };
     sinceReplan = 0;
     replans += 1;
     caller = route === null ? null : rerouteCaller(caller, route);
-    advice = route === null ? null : advise(state, grid, route, context(caller));
+    advice = route === null ? null : advise(state, grid, route, context(caller, 0));
+    if (advice !== null) caller = advice.caller;
   }
-  if (advice !== null) caller = advice.caller;
 
-  const idle = { ...memory, route, sinceReplan, replans, caller, waiting: false, waitedFor: 0 };
+  const idle = { ...memory, route, sinceReplan, replans, caller, waiting: false, waitedFor: 0, hold: EMPTY_HOLD };
   if (route === null || advice === null) return { memory: idle, input: NO_INPUT, advice: null, escape: false };
 
   const isWait = advice.word === 'wait';
@@ -106,10 +99,12 @@ export function botStep(
     waitedFor = 0;
     suppressLeft = SUPPRESS_WAIT_SECONDS;
   }
+  const escape = advice.escape === true;
+  const hold = holdWord(memory.hold, advice.word, dt, escape);
   return {
-    memory: { route, sinceReplan, replans, waiting: isWait, waitedFor, suppressLeft, caller },
+    memory: { route, sinceReplan, replans, waiting: isWait, waitedFor, suppressLeft, caller, hold },
     input: isWait ? NO_INPUT : inputFor(advice.move),
     advice: advice.word,
-    escape: advice.escape === true,
+    escape,
   };
 }

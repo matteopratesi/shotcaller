@@ -166,10 +166,11 @@ describe('route', () => {
 });
 
 describe('caller', () => {
-  /** Player waiting in the right strip, with the vertical drone about to sweep the way to the door. */
+  /** The player goes left along the top band; drone 2 comes up from (480, 360) towards its point 0, across the way. */
   function crossingScenario(): GameState {
-    const base = withPlayer(955, 305, [true, true, false]);
-    return { ...base, drones: base.drones.map((d, i) => (i === 1 ? { x: 1000, y: 250, target: 1 } : d)) };
+    // The player is at (800, 150) going left; drone 2 comes up from (480, 360) towards its point 0, across the way.
+    const base = withPlayer(800, 150);
+    return { ...base, drones: base.drones.map((d, i) => (i === 2 ? { x: 480, y: 360, target: 0 } : { x: -5000, y: -5000, target: 0 })) };
   }
 
   it('says wait when a drone is about to cross the route, then go once it has passed', () => {
@@ -184,9 +185,9 @@ describe('caller', () => {
     }
     const firstWait = words.indexOf('wait');
     expect(firstWait).toBeGreaterThanOrEqual(0);
-    const lastWait = words.lastIndexOf('wait');
-    expect(words.slice(lastWait + 1).includes('go')).toBe(true);
+    // The first wait is for the drone: `go` follows it once the drone has passed.
     expect(words.indexOf('go')).toBeGreaterThan(firstWait);
+    expect(words.slice(firstWait, words.indexOf('go')).every((w) => w === 'wait')).toBe(true);
   });
 
   it('does not say wait when no drone is near', () => {

@@ -4,14 +4,14 @@ export {
   buildLegs,
   distanceToLegs,
   MIN_LEG,
-  CORNER_ZONE,
+  withoutHop,
+  TURN_ERROR,
   OFF_ROUTE_DISTANCE,
   type Leg,
 } from './legs';
 export { findRoute, heading, progressAt, stepDirection, unblockDirection, type Direction, type Heading, type Route } from './route';
 export {
   advise,
-  dangerAhead,
   holdWord,
   EMPTY_HOLD,
   MIN_WORD_SECONDS,

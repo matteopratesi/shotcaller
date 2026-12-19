@@ -14,6 +14,7 @@ import {
 } from '../game';
 import { botStep, createBotMemory, inputFor, REPLANS_PER_SECOND, type BotMemory } from './bot';
 import {
+  DEFAULT_MODEL,
   EMPTY_HOLD,
   FLIP_SECONDS,
   MIN_WORD_SECONDS,
@@ -22,11 +23,15 @@ import {
   createCaller,
   holdWord,
   rerouteCaller,
+  stopReaction,
+  turnReaction,
   type CallWord,
   type CallerMemory,
+  type WordHold,
 } from './caller';
+import { droneTimeline, followAct, gapTo, holdAct, simulate } from './sim';
 import { ROUND_GRID, cellCenter, isSwept } from './grid';
-import { CORNER_ZONE, MIN_LEG, legTurnSucceeds, legUnit, segmentClear, withoutHop, type Leg } from './legs';
+import { MIN_LEG, legTurnSucceeds, legUnit, segmentClear, withoutHop, type Leg } from './legs';
 import { findRoute, type Direction, type Route } from './route';
 import { oppositeOf } from './legs';
 
@@ -55,7 +60,7 @@ function pointOn(leg: Leg, along: number, lateral = 0): { x: number; y: number }
 /** A caller that is saying `leg.dir` on leg `index`, long enough ago for anything to be allowed. */
 function sayingLeg(route: Route, index: number): CallerMemory {
   const leg = route.legs[index];
-  return { ...rerouteCaller(createCaller(), route), legIndex: index, word: leg?.dir ?? null, age: 5, pending: null };
+  return { ...rerouteCaller(createCaller(), route), legIndex: index, word: leg?.dir ?? null, moving: leg?.dir ?? null, sinceCheck: 0 };
 }
 
 describe('legs', () => {
@@ -199,16 +204,25 @@ describe('routes off the drone lanes', () => {
 });
 
 describe('caller words', () => {
-  it('say the next direction when the player enters the zone of the corner', () => {
-    const route = routeFrom(80, 80);
-    const leg = route.legs[0];
-    const next = route.legs[1];
-    if (leg === undefined || next === undefined) throw new Error('no legs');
-    const caller = sayingLeg(route, 0);
-    const before = pointOn(leg, leg.length - CORNER_ZONE - 5);
-    const inside = pointOn(leg, leg.length - CORNER_ZONE + 5);
-    expect(advise(stateAt(before.x, before.y), ROUND_GRID, route, { waiting: false, suppressWait: false, caller, dt: DT })?.word).toBe(leg.dir);
-    expect(advise(stateAt(inside.x, inside.y), ROUND_GRID, route, { waiting: false, suppressWait: false, caller, dt: DT })?.word).toBe(next.dir);
+  it('show the turn the reaction time before the corner, give or take 0.1 seconds', () => {
+    const route = routeFrom(500, 745);
+    // An open turn: no wall at the end of the leg, long enough, and the next leg is a real turn.
+    const index = route.legs.findIndex((leg, i) => {
+      const next = route.legs[i + 1];
+      return next !== undefined && next.dir !== leg.dir && leg.overrun === undefined && leg.narrow !== true && leg.length >= 150;
+    });
+    const leg = route.legs[index];
+    const next = route.legs[index + 1];
+    if (leg === undefined || next === undefined) throw new Error('no open turn');
+    const caller = sayingLeg(route, index);
+    const hold: WordHold = { word: leg.dir, age: 5 };
+    const lead = turnReaction(DEFAULT_MODEL) * 240;
+    const say = (along: number) => {
+      const p = pointOn(leg, along);
+      return advise(stateAt(p.x, p.y), ROUND_GRID, route, { waiting: false, suppressWait: false, caller, dt: DT, hold })?.word;
+    };
+    expect(say(leg.length - lead - 0.1 * 240)).toBe(leg.dir);
+    expect(say(leg.length - lead + 0.1 * 240)).toBe(next.dir);
   });
 
   it('do not change for a player 50 units to the side that keeps getting closer', () => {
@@ -228,7 +242,7 @@ describe('caller words', () => {
       let memory: BotMemory = { ...createBotMemory(), route, caller: sayingLeg(route, index) };
       let travelled = 0;
       const words = new Set<CallWord | null>();
-      for (let i = 0; i < 120 && travelled < leg.length - 2 * CORNER_ZONE - 80; i++) {
+      for (let i = 0; i < 120 && travelled < leg.length - 2 * 60 - 80; i++) {
         const bot = botStep(memory, s, DT);
         memory = bot.memory;
         words.add(bot.advice);
@@ -248,7 +262,13 @@ describe('caller words', () => {
     expect(first?.dir).toBe('right');
     // The caller said `left` and the player obeys, into the left edge of the map.
     let s = stateAt(PLAYER_SIZE / 2, 80);
-    let memory: BotMemory = { ...createBotMemory(), route, caller: { ...sayingLeg(route, 0), word: 'left' } };
+    // `left` has been on screen for a while already, so the stuck clock has no grace period to wait for.
+    let memory: BotMemory = {
+      ...createBotMemory(),
+      route,
+      hold: { word: 'left', age: 5 },
+      caller: { ...sayingLeg(route, 0), word: 'left', moving: 'left', shown: 'left' },
+    };
     let changedAt = -1;
     for (let i = 0; i < 90 && changedAt < 0; i++) {
       const bot = botStep(memory, s, DT);
@@ -265,38 +285,66 @@ describe('caller words', () => {
     let memory: BotMemory = botStep(createBotMemory(), stateAt(80, 80), DT).memory;
     const before = memory.replans;
     const s = stateAt(80, 230);
-    for (let i = 0; i < 180; i++) memory = botStep(memory, s, DT).memory;
+    // The player does not move, so it ends up stuck later on: the word is looked at when the new route comes.
+    let wordOfNewRoute: CallWord | null | undefined;
+    let first: Leg | undefined;
+    for (let i = 0; i < 180; i++) {
+      const bot = botStep(memory, s, DT);
+      if (wordOfNewRoute === undefined && bot.memory.replans > before) {
+        wordOfNewRoute = bot.memory.caller?.word;
+        first = bot.memory.route?.legs[0];
+      }
+      memory = bot.memory;
+    }
     expect(memory.replans).toBeGreaterThan(before);
     expect(memory.replans - before).toBeLessThanOrEqual(3 * REPLANS_PER_SECOND + 1);
-    expect(memory.route?.legs[0]?.from.y).toBeGreaterThan(150);
-    expect(memory.caller?.word).toBe(memory.route?.legs[0]?.dir);
+    expect(first?.from.y).toBeGreaterThan(150);
+    expect(wordOfNewRoute).toBe(first?.dir);
   });
 
-  it('keep a direction for 0.8 seconds and do not reverse it within 1.5 seconds, unless stuck', () => {
-    const route = routeFrom(80, 80);
-    const leg = route.legs[0];
-    const next = route.legs[1];
-    if (leg === undefined || next === undefined) throw new Error('no legs');
-    const context = (caller: CallerMemory) => ({ waiting: false, suppressWait: false, caller, dt: DT });
-    const at = pointOn(leg, leg.length - 20);
-    const young: CallerMemory = { ...sayingLeg(route, 0), age: MIN_WORD_SECONDS - 0.2 };
-    // Too soon: the word stays, the new one waits its turn and is said when allowed.
-    const soon = advise(stateAt(at.x, at.y), ROUND_GRID, route, context(young));
-    expect(soon?.word).toBe(leg.dir);
-    expect(soon?.caller.pending).toBe(next.dir);
-    const later = advise(stateAt(at.x, at.y), ROUND_GRID, route, context({ ...(soon?.caller ?? young), age: MIN_WORD_SECONDS }));
-    expect(later?.word).toBe(next.dir);
-    // A reversal waits until 1.5 s; a stuck player gets it at once.
-    const reversing: CallerMemory = {
-      ...sayingLeg(route, 0),
-      word: leg.dir === 'right' ? 'left' : 'right',
-      age: FLIP_SECONDS - 0.3,
-      pending: leg.dir,
-    };
-    const p = pointOn(leg, 40);
-    expect(advise(stateAt(p.x, p.y), ROUND_GRID, route, context(reversing))?.word).toBe(reversing.word);
-    expect(advise(stateAt(p.x, p.y), ROUND_GRID, route, context({ ...reversing, pendingUnblocks: true }))?.word).toBe(leg.dir);
-    expect(advise(stateAt(p.x, p.y), ROUND_GRID, route, context({ ...reversing, age: FLIP_SECONDS }))?.word).toBe(leg.dir);
+  it('keep a direction for 0.8 seconds and do not reverse it within 1.5 seconds, unless stuck or escaping', () => {
+    // A bot-driven game: every change from a direction to another one is seen on what is shown.
+    let state = startRound();
+    let memory = createBotMemory();
+    let shown: WordHold = EMPTY_HOLD;
+    let previous: { word: CallWord; age: number } | null = null;
+    let checked = 0;
+    for (let i = 0; i < 40 * 60 && state.phase === 'playing'; i++) {
+      const bot = botStep(memory, state, DT);
+      memory = bot.memory;
+      const was = shown;
+      shown = bot.memory.hold;
+      const direction = (w: CallWord | null) => w !== null && w !== 'wait' && w !== 'go';
+      if (direction(was.word) && direction(shown.word) && was.word !== shown.word && !bot.escape && bot.memory.caller?.unblocks !== true) {
+        checked++;
+        expect(was.age).toBeGreaterThanOrEqual(MIN_WORD_SECONDS - 2 * DT);
+        if (shown.word === oppositeOf(was.word as Direction)) expect(was.age).toBeGreaterThanOrEqual(FLIP_SECONDS - 2 * DT);
+      }
+      previous = shown.word === null ? previous : { word: shown.word, age: shown.age };
+      state = step(state, bot.input, DT);
+    }
+    expect(checked).toBeGreaterThan(3);
+    expect(previous).not.toBeNull();
+  });
+
+  it('keeps the age of a direction shown again after wait and go', () => {
+    let hold = holdWord(EMPTY_HOLD, 'right', DT);
+    for (let i = 0; i < 60; i++) hold = holdWord(hold, 'right', DT);
+    expect(hold.age).toBeGreaterThanOrEqual(MIN_WORD_SECONDS);
+    for (const word of ['wait', 'go'] as const) {
+      for (let i = 0; i < 30; i++) hold = holdWord(hold, word, DT);
+      expect(hold.word).toBe(word);
+    }
+    for (let i = 0; i < 30; i++) hold = holdWord(hold, 'right', DT);
+    expect(hold.word).toBe('right');
+    // The next turn is not held back by a new 0.8 seconds.
+    expect(hold.age).toBeGreaterThanOrEqual(MIN_WORD_SECONDS);
+    expect(holdWord(hold, 'down', DT).word).toBe('down');
+    // A different direction after the wait starts young.
+    let other = holdWord(hold, 'wait', DT);
+    for (let i = 0; i < 30; i++) other = holdWord(other, 'left', DT);
+    expect(other.word).toBe('left');
+    expect(other.age).toBeLessThan(MIN_WORD_SECONDS);
   });
 
   it('show wait at once, and never show a word that a newer one has replaced', () => {
@@ -319,40 +367,161 @@ function squareOverlapsAnyWall(x: number, y: number): boolean {
   return ROUND_MAP.walls.some((wall) => squareOverlapsRect(x, y, PLAYER_SIZE + 8, wall));
 }
 
-describe('early warning and escape', () => {
-  const droneAt = (x: number, y: number, target: number) => ({ x, y, target });
-  function withDrone(px: number, py: number, drone: { x: number; y: number; target: number }): GameState {
-    return { ...stateAt(px, py), drones: startRound().drones.map((_, i) => (i === 2 ? drone : { x: -500, y: -500, target: 0 })) };
-  }
-  function adviceFor(state: GameState) {
-    const route = routeFrom(state.x, state.y);
-    return advise(state, ROUND_GRID, route, { waiting: false, suppressWait: false, caller: sayingLeg(route, 0), dt: DT });
-  }
+interface Played {
+  /** Every word that came on screen, with the time it did. */
+  readonly words: { t: number; word: CallWord | null; escape: boolean }[];
+  readonly hits: number;
+  /** Smallest distance between the player and any drone over the whole run. */
+  readonly minGap: number;
+  readonly state: GameState;
+  readonly memory: BotMemory;
+  /** The state and the bot memory at the start of every step. */
+  readonly trace: { t: number; state: GameState; memory: BotMemory }[];
+}
 
-  it('says wait at once for a drone that crosses the way in about 1.5 seconds', () => {
-    const advice = adviceFor(withDrone(800, 150, droneAt(480, 360, 0)));
-    expect(advice?.word).toBe('wait');
-  });
-
-  it('calls a direction to escape from a drone heading for the player, and following it avoids the hit', () => {
-    const start = withDrone(650, 70, droneAt(560, 70, 1));
-    const advice = adviceFor(start);
-    expect(advice?.escape).toBe(true);
-    expect(['left', 'right', 'up', 'down']).toContain(advice?.word);
-    let state = start;
-    let memory = createBotMemory();
-    for (let i = 0; i < 180; i++) {
-      const bot = botStep(memory, state, DT);
-      memory = bot.memory;
-      state = step(state, bot.input, DT);
+/** A player that follows the word on screen, after a fixed delay, standing still on `wait`. */
+function playFollower(start: GameState, seconds: number, delay = 0.3, initial: BotMemory = createBotMemory()): Played {
+  let state = start;
+  let memory = initial;
+  let shown: CallWord | null = null;
+  let heardWord: CallWord | null = null;
+  let pressed: Direction | null = null;
+  const heard: { at: number; word: CallWord | null }[] = [];
+  const words: Played['words'] = [];
+  let minGap = Infinity;
+  const trace: Played['trace'] = [];
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    const t = i * DT;
+    trace.push({ t, state, memory });
+    const bot = botStep(memory, state, DT);
+    memory = bot.memory;
+    if (memory.hold.word !== shown) {
+      shown = memory.hold.word;
+      words.push({ t, word: shown, escape: bot.escape });
+      heard.push({ at: t + delay, word: shown });
     }
-    expect(state.hits).toBe(0);
+    while (heard.length > 0 && (heard[0]?.at ?? Infinity) <= t) {
+      heardWord = heard.shift()?.word ?? null;
+      if (heardWord !== null && heardWord !== 'wait' && heardWord !== 'go') pressed = heardWord;
+    }
+    state = step(state, heardWord === null || heardWord === 'wait' ? NO_INPUT : inputFor(pressed), DT);
+    for (const drone of state.drones) minGap = Math.min(minGap, gapTo({ x: state.x, y: state.y }, drone));
+  }
+  return { words, hits: state.hits, minGap, state, memory, trace };
+}
+
+/** The time of the first hit of a player who goes straight on in `dir`, or Infinity. */
+function hitGoingStraight(start: GameState, dir: Direction, seconds: number): number {
+  let state = start;
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    state = step(state, inputFor(dir), DT);
+    if (state.hits > 0) return (i + 1) * DT;
+  }
+  return Infinity;
+}
+
+describe('predictive caller scenarios', () => {
+  const droneAt = (x: number, y: number, target: number) => ({ x, y, target });
+  /** Only one drone (drone 2 unless said) is on the map; the others are far away. */
+  function withDrone(px: number, py: number, drone: { x: number; y: number; target: number }, index = 2): GameState {
+    return { ...stateAt(px, py), drones: startRound().drones.map((_, i) => (i === index ? drone : { x: -5000, y: -5000, target: 0 })) };
+  }
+  /** The player is at (800, 150) going left; drone 2 comes up from (480, 360) towards its point 0, across the way. */
+  const crossing = () => withDrone(800, 150, droneAt(480, 360, 0));
+  /** The same drone 1.5 seconds further back on its way: the player gets past before it. */
+  const late = () => withDrone(800, 150, droneAt(480, 360 + 1.5 * 140, 0));
+
+  it('wait comes at least 0.6 seconds before the hit that going straight on would give, with no hit', () => {
+    const start = crossing();
+    const straight = hitGoingStraight(start, 'left', 4);
+    expect(straight).toBeLessThan(3);
+    const played = playFollower(start, 4);
+    const wait = played.words.find((w) => w.word === 'wait');
+    expect(wait).toBeDefined();
+    expect(wait?.t ?? Infinity).toBeLessThanOrEqual(straight - 0.6);
+    expect(played.minGap).toBeGreaterThanOrEqual(5);
+    expect(played.hits).toBe(0);
   });
 
-  it('says nothing special for a drone far from the way', () => {
-    const advice = adviceFor(withDrone(600, 150, droneAt(1000, 500, 0)));
-    expect(advice?.word).toBe('left');
-    expect(advice?.escape).not.toBe(true);
+  it('says no wait when the player gets past in time', () => {
+    const played = playFollower(late(), 4);
+    expect(played.words.some((w) => w.word === 'wait')).toBe(false);
+    expect(played.hits).toBe(0);
+  });
+
+  it('says go soon after the way is free, not before 0.4 seconds of wait, and no wait for a second after', () => {
+    const start = crossing();
+    const played = playFollower(start, 6);
+    const waitIndex = played.words.findIndex((w) => w.word === 'wait');
+    const go = played.words.find((w, i) => i > waitIndex && w.word === 'go');
+    const wait = played.words[waitIndex];
+    expect(wait).toBeDefined();
+    expect(go).toBeDefined();
+    if (wait === undefined || go === undefined) return;
+    expect(go.t - wait.t).toBeGreaterThanOrEqual(0.4 - DT);
+    // The simulation gives a free way when, standing at the wait spot, the player can set off safely.
+    let free = Infinity;
+    for (const entry of played.trace) {
+      const legs = entry.memory.route?.legs;
+      if (entry.t < wait.t + 0.4 || legs === undefined) continue;
+      const here = { x: entry.state.x, y: entry.state.y };
+      const plan = [holdAct(null, 0.35), followAct(2.4)];
+      const result = simulate(here, plan, { legs, index: entry.memory.caller?.legIndex ?? 0 }, droneTimeline(entry.state), 8);
+      if (result.hitAt === Infinity) {
+        free = entry.t;
+        break;
+      }
+    }
+    expect(free).toBeLessThan(Infinity);
+    expect(go.t - free).toBeLessThanOrEqual(0.5);
+    expect(go.t - wait.t).toBeGreaterThanOrEqual(0.4 - DT);
+    const after = played.words.filter((w) => w.t > go.t && w.t <= go.t + 1);
+    expect(after.some((w) => w.word === 'wait')).toBe(false);
+    expect(played.hits).toBe(0);
+  });
+
+  it('calls an escape from a drone coming at the player along the corridor, shown in the same step', () => {
+    // The corridor is the right strip: the player goes down it, drone 1 comes up it (towards its point 0), head on.
+    const start = withDrone(1000, 300, droneAt(1000, 450, 0), 1);
+    const first = botStep(createBotMemory(), start, DT);
+    expect(first.escape).toBe(true);
+    expect(['left', 'right', 'up', 'down']).toContain(first.advice);
+    expect(first.memory.hold.word).toBe(first.advice);
+    const played = playFollower(start, 6);
+    expect(played.hits).toBe(0);
+    const escapeAt = played.words.findIndex((w) => w.escape);
+    expect(escapeAt).toBeGreaterThanOrEqual(0);
+    expect(played.words.slice(escapeAt + 1).some((w) => w.word === 'wait')).toBe(true);
+    expect(played.memory.replans).toBeGreaterThanOrEqual(3);
+  });
+
+  it('says left and no escape for a drone far from the way', () => {
+    const first = botStep(createBotMemory(), withDrone(600, 150, droneAt(1000, 500, 0)), DT);
+    expect(first.advice).toBe('left');
+    expect(first.escape).toBe(false);
+  });
+
+  it('learns the stop reaction of a slow player and has no hit', () => {
+    // Three words in the open, with no drone around, tell how slow the player is.
+    const settle = playFollower({ ...stateAt(80, 80), drones: startRound().drones.map(() => ({ x: -5000, y: -5000, target: 0 })) }, 8, 0.6);
+    const caller = settle.memory.caller;
+    expect(settle.words.filter((w) => w.word !== null && w.word !== 'wait' && w.word !== 'go').length).toBeGreaterThanOrEqual(3);
+    if (caller === null) throw new Error('no caller');
+    const initial: BotMemory = { ...createBotMemory(), caller: { ...caller, last: null, moving: null, probe: null, shown: null, mode: 'route' } };
+    const played = playFollower(crossing(), 5, 0.6, initial);
+    const stop = played.memory.caller === null ? 0 : stopReaction(played.memory.caller.model);
+    expect(stop).toBeGreaterThanOrEqual(0.5);
+    expect(stop).toBeLessThanOrEqual(0.7);
+    expect(played.hits).toBe(0);
+  });
+
+  it('estimates the start reaction of players that are 0.3, 0.5 and 0.7 seconds late within 0.08', () => {
+    for (const delay of [0.3, 0.5, 0.7]) {
+      const far = { ...stateAt(80, 80), drones: startRound().drones.map(() => ({ x: -5000, y: -5000, target: 0 })) };
+      const played = playFollower(far, 14, delay);
+      expect(played.memory.caller?.model.start ?? 0).toBeGreaterThan(delay - 0.08);
+      expect(played.memory.caller?.model.start ?? 0).toBeLessThan(delay + 0.08);
+    }
   });
 
   it('shows an escape at once when it is urgent', () => {
@@ -418,7 +587,7 @@ function followGame(index: number, style: PlayerStyle): GameReport {
   for (let i = 0; i < maxSteps && state.phase === 'playing'; i++) {
     const bot = botStep(memory, state, DT);
     memory = bot.memory;
-    hold = holdWord(hold, bot.advice, DT);
+    hold = memory.hold;
     if (hold.word !== shownWord) {
       shownWord = hold.word;
       const delay = style.minDelay + random() * (style.maxDelay - style.minDelay);
