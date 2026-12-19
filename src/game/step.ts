@@ -15,7 +15,7 @@ import {
 import { circleTouchesSquare, squareOverlapsRect } from './geometry';
 import { LEVELS, LEVEL_IDS } from './levels';
 import type { GameMap } from './maps';
-import { mapFor, nextSeed } from './mapgen';
+import { nextSeed } from './mapgen';
 import { coresTaken, createState, startRound } from './state';
 import type { Drone, GameState, InputState } from './types';
 
@@ -173,7 +173,7 @@ function stepSelect(state: GameState, input: InputState, dt: number): GameState 
     const level = LEVEL_IDS[index];
     // At the edge of the list nothing happens, not even to the countdown.
     if (level === undefined) return { ...state, phaseTime };
-    return { ...state, level, map: mapFor(level, state.seed), phaseTime: 0, released: false };
+    return { ...createState(state.seed, level), phase: 'select', phaseTime: 0, released: false };
   }
   if (input.left || input.right) return startRound(state.level, state.seed);
   return { ...state, phaseTime };

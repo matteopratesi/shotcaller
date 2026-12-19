@@ -499,3 +499,23 @@ describe('level choice', () => {
     expect(s).toEqual(startRound('hard', 7));
   });
 });
+
+describe('level choice on the select screen', () => {
+  const seed = 11;
+  const toSelect = (): GameState => ({ ...createState(seed, 'normal'), phase: 'select', released: true });
+  for (const [name, input, level] of [
+    ['down', press({ down: true }), 'hard'],
+    ['up', press({ up: true }), 'easy'],
+  ] as const) {
+    it(`rebuilds the map state on ${name}`, () => {
+      const s = step(toSelect(), input, DT);
+      const expected = createState(seed, level);
+      expect(s.level).toBe(level);
+      expect(s.phase).toBe('select');
+      expect(s.drones.length).toBe(s.map.dronePaths.length);
+      expect(s.x).toBe(expected.x);
+      expect(s.y).toBe(expected.y);
+      expect(s.drones).toEqual(expected.drones);
+    });
+  }
+});

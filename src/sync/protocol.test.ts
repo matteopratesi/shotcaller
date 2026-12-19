@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { LEVEL_IDS, LEVELS, createState, mapFor, startRound } from '../game';
+import { LEVEL_IDS, LEVELS, NO_INPUT, createState, mapFor, startRound, step } from '../game';
 import { CHANNEL_NAME, PROTOCOL_VERSION, parseMessage, parseState, toWireState, type SnapshotMessage } from './protocol';
 
 function snapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -236,4 +236,18 @@ describe('protocol version 2', () => {
     expect(msg.state.map).toEqual(mapFor('normal', 4));
     expect(msg.state.map).not.toEqual(fake);
   });
+});
+
+describe('select screen level change', () => {
+  for (const [name, input, level] of [
+    ['down', { down: true }, 'hard'],
+    ['up', { up: true }, 'easy'],
+  ] as const) {
+    it(`gives a valid wire state after ${name}`, () => {
+      const start = { ...createState(11, 'normal'), phase: 'select' as const, released: true };
+      const s = step(start, { ...NO_INPUT, ...input }, 1 / 60);
+      expect(s.level).toBe(level);
+      expect(parseState(toWireState(s))).not.toBeNull();
+    });
+  }
 });
