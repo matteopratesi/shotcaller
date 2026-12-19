@@ -5,7 +5,7 @@ import { ROUND_MAP, coresTaken, createState, enterNaming, nextSeed, startRoundOn
 import { createKeyboardInput } from './input/keyboard';
 import { drawDemoOverlay, drawNaming, drawNotice, render, renderCoach, renderSolo, renderSplit } from './render';
 import { createBoard, type BoardController } from './board';
-import { parseBoardLevel, parseRole, parseSeed, parseSoak } from './role';
+import { parseBoardEdit, parseBoardLevel, parseRole, parseSeed, parseSoak } from './role';
 import {
   addScore,
   browserStorage,
@@ -67,7 +67,7 @@ const keyboard = role === 'coach' || role === 'board' ? null : createKeyboardInp
 const storage = browserStorage();
 const gameMode: Mode = role === 'solo' ? 'solo' : 'duo';
 const board: BoardController | null =
-  role === 'board' ? createBoard(canvas, storage, () => Date.now(), window, parseBoardLevel(window.location.search)) : null;
+  role === 'board' ? createBoard(canvas, storage, () => Date.now(), window, parseBoardLevel(window.location.search), parseBoardEdit(window.location.search)) : null;
 // The accelerated soak run stays off the channel: a coach window must keep following the real game.
 const playerTransport = role === 'player' && !soak ? openTransport() : null;
 const playerLink: PlayerLink | null =

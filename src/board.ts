@@ -50,6 +50,7 @@ export function createBoard(
   clock: () => number,
   target: Window = window,
   fixedLevel: LevelId | null = null,
+  editable = false,
 ): BoardController {
   let scores = loadScores(storage);
   const highlights = new Map<string, number>();
@@ -85,6 +86,7 @@ export function createBoard(
     if (e.key === null || e.key === SCORES_KEY) reload();
   };
   const onClick = (e: MouseEvent): void => {
+    if (!editable) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return;
     const x = ((e.clientX - rect.left) / rect.width) * lastSize.w;
@@ -93,6 +95,7 @@ export function createBoard(
     selected = rowAt(layout, x, y)?.score.id ?? null;
   };
   const onKey = (e: KeyboardEvent): void => {
+    if (!editable) return;
     if (e.key === 'Escape') {
       selected = null;
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected !== null) {

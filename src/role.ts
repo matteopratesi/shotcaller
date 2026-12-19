@@ -32,3 +32,8 @@ export function parseBoardLevel(search: string): LevelId | null {
   const value = new URLSearchParams(search).get('level');
   return isLevelId(value) ? value : null;
 }
+
+/** True only for `?edit=1`: the board deletes rows only when the operator asks for it. */
+export function parseBoardEdit(search: string): boolean {
+  return new URLSearchParams(search).get('edit') === '1';
+}
