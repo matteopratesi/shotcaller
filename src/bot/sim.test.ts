@@ -45,6 +45,8 @@ describe('droneTimeline', () => {
   it('matches the step of the game over 10 seconds on a generated map at hard', () => {
     const start = startRound('hard', 1);
     const timeline = droneTimeline(start);
+    expect(start.drones.length).toBe(4);
+    expect(timeline.count).toBe(start.drones.length);
     let state = start;
     let worst = 0;
     for (let k = 1; k <= 600; k++) {

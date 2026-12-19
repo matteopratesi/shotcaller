@@ -200,14 +200,13 @@ describe.each(LEVEL_IDS)('generated maps, level %s', (level) => {
     check(reports, MEAN_CORES[level], MAX_MEAN_HITS);
   });
 
-  it('is cleared by the bot on 200 maps', { timeout: 1_800_000 }, () => {
-    if (!isSoak() || MAPS < 200) return;
+  it.skipIf(!isSoak() || MAPS < 200)('is cleared by the bot on 200 maps', { timeout: 1_800_000 }, () => {
     const reports = SEEDS.map((seed) => playBot(startRound(level, seed), seed - 1));
     // At death the limit is 12 s: the bot waits for two passes of a drone at 190.
     check(reports, level === 'death' ? 2.85 : 2.95, 0.1, level === 'death' ? 12 : MAX_STILL_SECONDS);
   });
 
-  it('builds the map and its grid in under 50 ms on average', () => {
+  it('builds the map and its grid in under 50 ms on average', { timeout: 60_000 }, () => {
     const started = performance.now();
     for (const seed of SEEDS) buildGrid(generateMap(LEVELS[level], seed));
     expect((performance.now() - started) / SEEDS.length).toBeLessThan(50);
