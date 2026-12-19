@@ -7,6 +7,8 @@ export const BOARD_TITLE = 'SHOTCALLER LEADERBOARD';
 export const BOARD_EMPTY = 'No scores yet. Be the first!';
 export const BOARD_HINT = 'Click a row, then press Delete to remove it. Esc: deselect.';
 
+const TITLE_UNITS = 5.5;
+
 export type BoardSection = 'today' | 'all' | 'solo';
 
 export interface BoardRow {
@@ -41,7 +43,16 @@ export function boardLayout(lists: BoardLists, w: number, h: number): BoardLayou
   const rows: BoardRow[] = [];
   const headers: { label: string; x: number; y: number; font: number }[] = [];
   const colWidth = w * 0.46;
-  const bigRow = h * 0.057;
+  const u = Math.min(w, h * 1.6) / 100;
+  // The level name sits under the title with free space above it of half the title's height.
+  const titleY = h * 0.06;
+  const titleSize = u * TITLE_UNITS;
+  const nameFont = u * 3;
+  const nameY = titleY + titleSize / 2 + titleSize / 2 + nameFont / 2;
+  const nameBottom = nameY + nameFont / 2;
+  // Lists start under the level name; ten rows must still end above the solo list.
+  const bigRow = Math.min(h * 0.057, (h * 0.815 - nameBottom - u * 0.5) / 11.15);
+  const listTop = nameBottom + u * 0.5 + bigRow * 1.15;
   const smallRow = h * 0.03;
   const place = (
     section: BoardSection,
@@ -65,11 +76,10 @@ export function boardLayout(lists: BoardLists, w: number, h: number): BoardLayou
       });
     });
   };
-  place('today', lists.today, w * 0.03, h * 0.22, bigRow, 'TODAY  (2 PLAYERS)');
-  place('all', lists.all, w * 0.51, h * 0.22, bigRow, 'ALL TIME  (2 PLAYERS)');
+  place('today', lists.today, w * 0.03, listTop, bigRow, 'TODAY  (2 PLAYERS)');
+  place('all', lists.all, w * 0.51, listTop, bigRow, 'ALL TIME  (2 PLAYERS)');
   place('solo', lists.solo, w * 0.03, h * 0.855, smallRow, 'SOLO TOP 5');
-  const u = Math.min(w, h * 1.6) / 100;
-  const levelName = { label: LEVELS[lists.level].label, x: w / 2, y: h * 0.125, font: u * 3 };
+  const levelName = { label: LEVELS[lists.level].label, x: w / 2, y: nameY, font: nameFont };
   return { rows, headers, levelName };
 }
 
@@ -98,7 +108,7 @@ export function drawBoard(
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
   const u = Math.min(w, h * 1.6) / 100;
-  text(c, BOARD_TITLE, w / 2, h * 0.06, u * 5.5, '#ffd34d', 'bold');
+  text(c, BOARD_TITLE, w / 2, h * 0.06, u * TITLE_UNITS, '#ffd34d', 'bold');
   const { levelName } = boardLayout(lists, w, h);
   text(c, levelName.label, levelName.x, levelName.y, levelName.font, levelColor({ level: lists.level }), 'bold');
   const empty = lists.today.length === 0 && lists.all.length === 0 && lists.solo.length === 0;

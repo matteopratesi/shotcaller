@@ -288,7 +288,7 @@ export function render(
     drawEnd(c, state, w, h, state.phase === 'end', solo);
     return;
   }
-  const view = fitView(state.map, w, h, hudBand(h));
+  const view = fitView(state.map, w, h, options.hud === false ? 0 : hudBand(h));
   drawWorld(c, state, view);
   drawDarkness(c, state, view, w, h);
   drawPlayer(c, state, view);

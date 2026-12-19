@@ -52,6 +52,26 @@ describe('board layout', () => {
     expect(layout.levelName.y + layout.levelName.font / 2).toBeLessThan(header.y - header.font / 2);
   });
 
+  it('leaves at least half the title height between the title and the level name', () => {
+    for (const [w, h] of [[1920, 1080], [1280, 1024], [800, 900]] as const) {
+      const l = boardLayout(lists, w, h);
+      const size = (Math.min(w, h * 1.6) / 100) * 5.5;
+      const titleBottom = h * 0.06 + size / 2;
+      expect(l.levelName.y - l.levelName.font / 2 - titleBottom).toBeGreaterThanOrEqual(size / 2 - 1e-6);
+      for (const header of l.headers) {
+        expect(header.y - header.font / 2).toBeGreaterThan(l.levelName.y + l.levelName.font / 2);
+      }
+    }
+  });
+
+  it('keeps ten rows above the solo list', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => make(`t${i}`, 100 - i));
+    const full = boardLayout({ ...lists, today: ten, all: ten }, 1920, 1080);
+    const lastBig = Math.max(...full.rows.filter((r) => r.section === 'today').map((r) => r.y + r.height));
+    const solo = full.headers.find((x) => x.label.startsWith('SOLO'));
+    expect(lastBig).toBeLessThanOrEqual((solo?.y ?? 0) - (solo?.font ?? 0) / 2);
+  });
+
   it('keeps the solo list smaller than the main ones', () => {
     const solo = layout.rows.find((r) => r.section === 'solo');
     const today = layout.rows.find((r) => r.section === 'today');
