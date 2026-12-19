@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { compareScores } from './board';
+import { compareScores, topAllTime, topToday } from './board';
 import { parseScore, type Score } from './score';
 
 /** Versioned key: bump the suffix when the stored format changes. */
@@ -49,9 +49,31 @@ export function loadScores(storage: KeyValueStorage | null): Score[] {
   return scores;
 }
 
-/** Best first, keeping at most `MAX_SCORES`: the lowest ones go. */
+/**
+ * Best first, keeping at most `MAX_SCORES`. The all-time top 10 and the top 10 of the latest day
+ * (per mode and level) are always kept; the rest is filled with the best of the others.
+ */
 export function trimScores(scores: readonly Score[]): Score[] {
-  return [...scores].sort(compareScores).slice(0, MAX_SCORES);
+  const sorted = [...scores].sort(compareScores);
+  if (sorted.length <= MAX_SCORES) return sorted;
+  let latest: Score | undefined;
+  for (const s of sorted) if (latest === undefined || s.at > latest.at) latest = s;
+  const protectedIds = new Set<string>();
+  const boards = new Set(sorted.map((s) => `${s.mode}|${s.level}`));
+  for (const key of boards) {
+    const [mode, level] = key.split('|') as [Score['mode'], Score['level']];
+    for (const s of topAllTime(sorted, mode, level)) protectedIds.add(s.id);
+    if (latest !== undefined) {
+      for (const s of topToday(sorted, mode, level, latest.day)) protectedIds.add(s.id);
+    }
+  }
+  let room = MAX_SCORES - protectedIds.size;
+  return sorted.filter((s) => {
+    if (protectedIds.has(s.id)) return true;
+    if (room <= 0) return false;
+    room -= 1;
+    return true;
+  });
 }
 
 /** Writes the archive; false when storage is missing or full. */

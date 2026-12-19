@@ -59,9 +59,13 @@ function isInt(value: unknown, min: number, max: number): value is number {
 
 function isDay(value: unknown): value is string {
   if (typeof value !== 'string' || !DAY_FORMAT.test(value)) return false;
+  const year = Number(value.slice(0, 4));
   const month = Number(value.slice(5, 7));
   const day = Number(value.slice(8, 10));
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+  if (month < 1 || month > 12 || day < 1) return false;
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= (lengths[month - 1] ?? 0);
 }
 
 /** Validates one archive entry; returns a clean copy or null. Never throws. */

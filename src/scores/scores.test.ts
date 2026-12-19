@@ -91,6 +91,15 @@ describe('parseScore', () => {
     expect(parseScore(make({ day: '19/12/2026' }))).toBeNull();
   });
 
+  it('accepts only real calendar days', () => {
+    for (const day of ['2026-02-30', '2026-02-29', '2026-04-31', '1900-02-29']) {
+      expect(parseScore(make({ day })), day).toBeNull();
+    }
+    for (const day of ['2024-02-29', '2000-02-29', '2026-12-31']) {
+      expect(parseScore(make({ day })), day).not.toBeNull();
+    }
+  });
+
   it('rejects names that are too long, empty or with forbidden characters', () => {
     expect(parseScore(make({ player: 'ABCDEFGHIJK' }))).toBeNull();
     expect(parseScore(make({ player: '' }))).toBeNull();
@@ -182,6 +191,21 @@ describe('loadScores and saveScores', () => {
     addScore(storage, make({ id: 'high', score: 99999 }));
     expect(loadScores(storage)[0]?.id).toBe('high');
     expect(loadScores(storage)).toHaveLength(MAX_SCORES);
+  });
+});
+
+describe('trimScores with a full archive', () => {
+  it('keeps the first score of the latest day', () => {
+    const storage = fakeStorage();
+    const old = Array.from({ length: 500 }, (_, i) =>
+      make({ id: `y${i}`, score: 5000 + i, day: '2026-12-18', at: i + 1 }),
+    );
+    expect(saveScores(storage, old)).toBe(true);
+    const result = addScore(storage, make({ id: 'today', score: 10, day: TODAY, at: 100000 }));
+    expect(result).toHaveLength(MAX_SCORES);
+    const ids = loadScores(storage).map((s) => s.id);
+    expect(ids).toContain('today');
+    expect(ids).not.toContain('y0');
   });
 });
 
