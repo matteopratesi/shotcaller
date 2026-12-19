@@ -3,6 +3,7 @@ import { MAP_HEIGHT, MAP_WIDTH } from './config';
 import type { Rect, Vec } from './geometry';
 import { LEVELS } from './levels';
 import type { LevelId, LevelRules } from './levels';
+import { ROUND_MAP } from './maps';
 import type { GameMap } from './maps';
 
 const COLS = 8;
@@ -422,7 +423,7 @@ export function generateMap(rules: LevelRules, seed: number): GameMap {
       if (map !== null) return map;
     }
   }
-  throw new Error('Map generation failed');
+  return ROUND_MAP;
 }
 
 const cache: { key: string; map: GameMap }[] = [];

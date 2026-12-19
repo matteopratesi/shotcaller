@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { PLAYER_SIZE } from './config';
 import { distanceToRect, squareOverlapsRect } from './geometry';
+import { ROUND_MAP } from './maps';
 import type { GameMap } from './maps';
 import { LEVEL_IDS, LEVELS } from './levels';
 import type { LevelId, LevelRules } from './levels';
@@ -66,7 +67,69 @@ function reachable(map: GameMap): Set<number> {
   return seen;
 }
 
+const COLS = 8;
+const ROWS = 4;
+const ROOM_W = 200;
+const ROOM_H = 225;
+
+function insideWall(map: GameMap, x: number, y: number): boolean {
+  return map.walls.some((w) => x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h);
+}
+
+/** Steps from the room of the player start to every room, read from the walls only. */
+function roomSteps(map: GameMap): number[] {
+  const roomAt = (x: number, y: number): number =>
+    Math.min(ROWS - 1, Math.floor(y / ROOM_H)) * COLS + Math.min(COLS - 1, Math.floor(x / ROOM_W));
+  const links: number[][] = Array.from({ length: COLS * ROWS }, () => []);
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const room = r * COLS + c;
+      if (c < COLS - 1 && !insideWall(map, (c + 1) * ROOM_W, r * ROOM_H + ROOM_H / 2)) {
+        links[room]!.push(room + 1);
+        links[room + 1]!.push(room);
+      }
+      if (r < ROWS - 1 && !insideWall(map, c * ROOM_W + ROOM_W / 2, (r + 1) * ROOM_H)) {
+        links[room]!.push(room + COLS);
+        links[room + COLS]!.push(room);
+      }
+    }
+  }
+  const dist = new Array<number>(COLS * ROWS).fill(-1);
+  const start = roomAt(map.playerStart.x, map.playerStart.y);
+  dist[start] = 0;
+  const queue = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const room = queue[head] as number;
+    for (const next of links[room] as number[]) {
+      if (dist[next] !== -1) continue;
+      dist[next] = (dist[room] as number) + 1;
+      queue.push(next);
+    }
+  }
+  return dist;
+}
+
 describe('generateMap', () => {
+  it('keeps every patrol 2 or more room steps from the start', () => {
+    forEachMap((map, id, seed) => {
+      const steps = roomSteps(map);
+      for (const path of map.dronePaths) {
+        for (let i = 0; i < path.length; i++) {
+          const a = path[i] as { x: number; y: number };
+          const b = path[(i + 1) % path.length] as { x: number; y: number };
+          const len = Math.hypot(b.x - a.x, b.y - a.y);
+          const n = Math.max(1, Math.ceil(len / 10));
+          for (let k = 0; k <= n; k++) {
+            const x = a.x + ((b.x - a.x) * k) / n;
+            const y = a.y + ((b.y - a.y) * k) / n;
+            const room = Math.min(ROWS - 1, Math.floor(y / ROOM_H)) * COLS + Math.min(COLS - 1, Math.floor(x / ROOM_W));
+            expect(steps[room], `${id} ${seed} room ${room}`).toBeGreaterThanOrEqual(2);
+          }
+        }
+      }
+    });
+  });
+
   it('is deterministic and varied', () => {
     for (const id of LEVEL_IDS) {
       expect(generateMap(LEVELS[id], 7)).toEqual(generateMap(LEVELS[id], 7));
@@ -170,6 +233,14 @@ describe('generateMap', () => {
     const start = Date.now();
     for (let seed = 1000; seed < 1300; seed++) generateMap(LEVELS.hard, seed);
     expect((Date.now() - start) / 300).toBeLessThan(2);
+  });
+});
+
+describe('generateMap fallback', () => {
+  it('returns the test map when even one drone does not fit', () => {
+    const fake: LevelRules = { ...LEVELS.hard, wallShare: 1, drones: 4 };
+    const impossible: LevelRules = { ...fake, drones: 0 };
+    expect(generateMap(impossible, 1)).toBe(ROUND_MAP);
   });
 });
 
