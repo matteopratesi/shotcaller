@@ -16,3 +16,11 @@ export function parseSoak(search: string, role: Role): boolean {
   if (role !== 'player' && role !== 'solo') return false;
   return new URLSearchParams(search).get('soak') === '1';
 }
+
+/** Reads `?seed=N` (an integer from 0 to 2^32 - 1); anything else is ignored and gives null. */
+export function parseSeed(search: string): number | null {
+  const value = new URLSearchParams(search).get('seed');
+  if (value === null || !/^\d+$/.test(value)) return null;
+  const seed = Number(value);
+  return Number.isSafeInteger(seed) && seed <= 0xffffffff ? seed : null;
+}

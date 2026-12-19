@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { EMPTY_HOLD, botStep, createBotMemory, type BotMemory, type WordHold } from './bot';
+import { EMPTY_HOLD, botStep, createBotMemory, gridFor, type BotMemory, type WordHold } from './bot';
 import { advanceDemo, createDemo, type Demo } from './demo';
-import { coresTaken, createState, enterNaming, step, type GameState } from './game';
+import { ROUND_MAP, coresTaken, createState, enterNaming, nextSeed, startRoundOn, step, type GameState } from './game';
 import { createKeyboardInput } from './input/keyboard';
 import { drawDemoOverlay, drawNaming, drawNotice, render, renderCoach, renderSolo, renderSplit } from './render';
 import { createBoard, type BoardController } from './board';
-import { parseRole, parseSoak } from './role';
+import { parseRole, parseSeed, parseSoak } from './role';
 import {
   DEFAULT_LEVEL,
   addScore,
@@ -83,7 +83,10 @@ const localTracker = role === 'split' ? createCoachTracker() : null;
 const soakPanel = soak ? createSoakPanel() : null;
 const frameMeter = createFrameMeter(60);
 
-let state: GameState = createState();
+const usesBot = role === 'player' || role === 'split' || role === 'solo';
+let state: GameState = createState(parseSeed(window.location.search) ?? Math.floor(Math.random() * 0x100000000));
+let warmedMap = state.map;
+if (usesBot) gridFor(state.map);
 let demo: Demo = createDemo();
 let soloMemory: BotMemory = createBotMemory();
 let wordHold: WordHold = EMPTY_HOLD;
@@ -130,9 +133,22 @@ let last = performance.now();
 let accumulator = 0;
 let frameId = 0;
 
+/** Builds the bot grid of a new title map once, so it is ready before the round. */
+function warmGrid(): void {
+  if (!usesBot || state.phase !== 'title' || state.map === warmedMap) return;
+  warmedMap = state.map;
+  gridFor(state.map);
+}
+
+/** The soak run stays on the hand-made map. */
+function soakMap(s: GameState): GameState {
+  return soak && s.phase === 'playing' && s.map !== ROUND_MAP ? startRoundOn(ROUND_MAP) : s;
+}
+
 /** Back to a clean title: nothing of the previous game is left. */
 function resetToTitle(): void {
-  state = createState();
+  state = createState(nextSeed(state.seed), state.level);
+  warmGrid();
   demo = createDemo();
   soloMemory = createBotMemory();
   wordHold = EMPTY_HOLD;
@@ -188,7 +204,8 @@ function advance(): void {
     const frame = advanceDemo(demo, state, keyboard.read(), STEP_SECONDS);
     demo = frame.demo;
     const before = frame.state.phase;
-    state = step(frame.state, frame.input, STEP_SECONDS);
+    state = soakMap(step(frame.state, frame.input, STEP_SECONDS));
+    warmGrid();
     if (before === 'playing' && state.phase === 'end') {
       gamesPlayed += 1;
       namingPending = earnsNames(state, frame.demo.active);
