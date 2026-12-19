@@ -44,6 +44,7 @@ export function createBoard(
   const highlights = new Map<string, number>();
   let selected: string | null = null;
   let lastSize = { w: 1, h: 1 };
+  let drawn: BoardLists = listsFor(scores, localDay(clock()));
 
   const reload = (): void => {
     const next = loadScores(storage);
@@ -61,7 +62,7 @@ export function createBoard(
     if (rect.width === 0 || rect.height === 0) return;
     const x = ((e.clientX - rect.left) / rect.width) * lastSize.w;
     const y = ((e.clientY - rect.top) / rect.height) * lastSize.h;
-    const layout = boardLayout(listsFor(scores, localDay(clock())), lastSize.w, lastSize.h);
+    const layout = boardLayout(drawn, lastSize.w, lastSize.h);
     selected = rowAt(layout, x, y)?.score.id ?? null;
   };
   const onKey = (e: KeyboardEvent): void => {
@@ -83,7 +84,8 @@ export function createBoard(
     draw: (c, w, h, now) => {
       lastSize = { w, h };
       for (const [id, until] of highlights) if (now >= until) highlights.delete(id);
-      drawBoard(c, listsFor(scores, localDay(clock())), new Set(highlights.keys()), selected, w, h);
+      drawn = listsFor(scores, localDay(clock()));
+      drawBoard(c, drawn, new Set(highlights.keys()), selected, w, h);
     },
     dispose: () => {
       target.removeEventListener('storage', onStorage);
