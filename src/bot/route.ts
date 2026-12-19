@@ -251,7 +251,7 @@ export function findRoute(
     current = chosen;
     last = chosenDir;
   }
-  return { cells, legs: buildLegs(grid, cells), core: grid.coreAt[current] ?? -1, field, distance };
+  return { cells, legs: buildLegs(grid, cells, grid.map), core: grid.coreAt[current] ?? -1, field, distance };
 }
 
 /** Direction of the move between two adjacent cells. */

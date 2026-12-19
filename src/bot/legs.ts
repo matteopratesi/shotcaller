@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { PLAYER_SIZE, ROUND_MAP, squareOverlapsRect, type GameMap, type Vec } from '../game';
+import { PLAYER_SIZE, squareOverlapsRect, type GameMap, type Vec } from '../game';
 import { cellCenter, cellIndexAt, isSwept, type Grid } from './grid';
 import type { Direction } from './route';
 
@@ -60,7 +60,7 @@ function squareFree(map: GameMap, x: number, y: number, margin: number): boolean
 }
 
 /** True when the player square can slide straight from `a` to `b` without touching a wall. */
-export function segmentClear(a: Vec, b: Vec, map: GameMap = ROUND_MAP, margin: number = LEG_MARGIN): boolean {
+export function segmentClear(a: Vec, b: Vec, map: GameMap, margin: number = LEG_MARGIN): boolean {
   if (Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9) return alignedClear(a, b, map, margin);
   const half = PLAYER_SIZE / 2;
   if (a.x < half || a.x > map.width - half || a.y < half || a.y > map.height - half) return false;
@@ -277,7 +277,7 @@ function turnSucceeds(a: Vec, b: Vec, c: Vec, map: GameMap, error: number = TURN
 }
 
 /** True when the turn from `leg` to `next` works with the player `error` units off. */
-export function legTurnSucceeds(leg: Leg, next: Leg, map: GameMap = ROUND_MAP, error: number = TURN_ERROR): boolean {
+export function legTurnSucceeds(leg: Leg, next: Leg, map: GameMap, error: number = TURN_ERROR): boolean {
   return turnSucceeds(leg.from, leg.to, next.to, map, error);
 }
 
@@ -348,7 +348,7 @@ function removeSpurs(points: Vec[], map: GameMap): void {
  * Drops a first leg shorter than `HOP_MAX` that only lines the player up, when the second leg can
  * be walked from where the player is. The second leg then starts at the player.
  */
-export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap = ROUND_MAP): readonly Leg[] {
+export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap): readonly Leg[] {
   const first = legs[0];
   const second = legs[1];
   if (first === undefined || second === undefined || first.length >= HOP_MAX) return legs;
@@ -368,7 +368,7 @@ export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap = ROUND_MA
  * touching a wall, and its drift from the axis of its word stays small. A leg shorter than
  * `MIN_LEG` is then joined to a neighbor when the joined leg is still straight and clear.
  */
-export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap = ROUND_MAP): Leg[] {
+export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap): Leg[] {
   const centers = squareCorners(cells.map((cell) => cellCenter(grid, cell)), grid, map);
   const points: Vec[] = [];
   let i = 0;

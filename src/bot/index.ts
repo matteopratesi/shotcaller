@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-export { buildGrid, ROUND_GRID, cellCenter, cellIndexAt, nearestFreeCell, type Grid } from './grid';
+export { buildGrid, gridFor, cellCenter, cellIndexAt, nearestFreeCell, type Grid } from './grid';
 export {
   buildLegs,
   distanceToLegs,

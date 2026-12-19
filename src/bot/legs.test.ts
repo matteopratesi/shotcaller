@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   NO_INPUT,
   PLAYER_SIZE,
+  DRONE_SPEED,
   ROUND_MAP,
   ROUND_SECONDS,
   coresTaken,
@@ -30,7 +31,7 @@ import {
   type WordHold,
 } from './caller';
 import { droneTimeline, followAct, gapTo, holdAct, simulate } from './sim';
-import { ROUND_GRID, buildGrid, cellCenter, isSwept } from './grid';
+import { gridFor, buildGrid, cellCenter, isSwept } from './grid';
 import { MIN_LEG, legTurnSucceeds, legUnit, segmentClear, withoutHop, type Leg } from './legs';
 import { findRoute, type Direction, type Route } from './route';
 import { oppositeOf } from './legs';
@@ -43,7 +44,7 @@ function stateAt(x: number, y: number, cores: boolean[] = [false, false, false])
 }
 
 function routeFrom(x: number, y: number): Route {
-  const route = findRoute(ROUND_GRID, x, y, NONE);
+  const route = findRoute(gridFor(ROUND_MAP), x, y, NONE);
   if (route === null) throw new Error('no route');
   return route;
 }
@@ -84,7 +85,7 @@ describe('legs', () => {
   });
 
   it('joins a staircase of short steps into one turn when the way is clear', () => {
-    const cols = ROUND_GRID.cols;
+    const cols = gridFor(ROUND_MAP).cols;
     const base = 40 * cols + 40;
     // right 3, down 3, right 3, down 3, in open ground: 4 steps of 30 units.
     const cells: number[] = [base];
@@ -102,21 +103,21 @@ function findLegs(cells: number[]): readonly Leg[] {
 
 import { buildLegs } from './legs';
 function buildLegsFor(cells: number[]): readonly Leg[] {
-  return buildLegs(ROUND_GRID, cells);
+  return buildLegs(gridFor(ROUND_MAP), cells, ROUND_MAP);
 }
 
 /** Routes from 200 free cells spread over the map to each of the three cores. */
 function manyRoutes(): Route[] {
   const free: number[] = [];
-  ROUND_GRID.free.forEach((value, i) => {
+  gridFor(ROUND_MAP).free.forEach((value, i) => {
     if (value === 1) free.push(i);
   });
   const stride = Math.floor(free.length / 200);
   const routes: Route[] = [];
   for (let k = 0; k < 200; k++) {
-    const c = cellCenter(ROUND_GRID, free[k * stride] ?? 0);
+    const c = cellCenter(gridFor(ROUND_MAP), free[k * stride] ?? 0);
     for (let core = 0; core < 3; core++) {
-      const route = findRoute(ROUND_GRID, c.x, c.y, [0, 1, 2].map((i) => i !== core));
+      const route = findRoute(gridFor(ROUND_MAP), c.x, c.y, [0, 1, 2].map((i) => i !== core));
       if (route !== null) routes.push(route);
     }
   }
@@ -133,11 +134,11 @@ describe('routes off the drone lanes', () => {
   it('have no leg longer than 100 units with more than a quarter of it in swept cells, unless it starts inside', () => {
     for (const route of routes) {
       for (const leg of route.legs) {
-        if (leg.length <= 100 || isSwept(ROUND_GRID, leg.from.x, leg.from.y)) continue;
+        if (leg.length <= 100 || isSwept(gridFor(ROUND_MAP), leg.from.x, leg.from.y)) continue;
         let swept = 0;
         const n = Math.ceil(leg.length / 4);
         for (let i = 0; i <= n; i++) {
-          if (isSwept(ROUND_GRID, leg.from.x + ((leg.to.x - leg.from.x) * i) / n, leg.from.y + ((leg.to.y - leg.from.y) * i) / n)) swept++;
+          if (isSwept(gridFor(ROUND_MAP), leg.from.x + ((leg.to.x - leg.from.x) * i) / n, leg.from.y + ((leg.to.y - leg.from.y) * i) / n)) swept++;
         }
         expect(swept / (n + 1)).toBeLessThanOrEqual(0.25);
       }
@@ -149,7 +150,7 @@ describe('routes off the drone lanes', () => {
       route.legs.forEach((leg, i) => {
         const next = route.legs[i + 1];
         if (next === undefined || next.dir === leg.dir || leg.narrow === true || leg.overrun !== undefined) return;
-        expect(legTurnSucceeds(leg, next)).toBe(true);
+        expect(legTurnSucceeds(leg, next, ROUND_MAP)).toBe(true);
       });
     }
   });
@@ -196,10 +197,10 @@ describe('routes off the drone lanes', () => {
     if (first === undefined || second === undefined) throw new Error('no legs');
     const hop: Leg = { ...first, length: 40 };
     const there = { x: second.from.x, y: second.from.y + 10 };
-    const legs = withoutHop([hop, second, ...route.legs.slice(2)], there);
+    const legs = withoutHop([hop, second, ...route.legs.slice(2)], there, ROUND_MAP);
     expect(legs.length).toBe(route.legs.length - 1);
     expect(legs[0]?.from).toEqual(there);
-    expect(withoutHop(route.legs, there)).toBe(route.legs.length > 0 && first.length >= 100 ? route.legs : withoutHop(route.legs, there));
+    expect(withoutHop(route.legs, there, ROUND_MAP)).toBe(route.legs.length > 0 && first.length >= 100 ? route.legs : withoutHop(route.legs, there, ROUND_MAP));
   });
 });
 
@@ -209,7 +210,7 @@ describe('leg checks', () => {
     const second: Leg = { from: { x: 500, y: 845 }, to: { x: 740, y: 845 }, dir: 'right', length: 240 };
     const third: Leg = { from: { x: 740, y: 845 }, to: { x: 740, y: 945 }, dir: 'down', length: 100 };
     const legs = [hop, second, third];
-    expect(withoutHop(legs, { x: 500, y: 805 })).toBe(legs);
+    expect(withoutHop(legs, { x: 500, y: 805 }, ROUND_MAP)).toBe(legs);
   });
 
   it('checks a short oblique segment against the whole walls, not only its ends', () => {
@@ -248,7 +249,7 @@ describe('caller words', () => {
     const lead = turnReaction(DEFAULT_MODEL) * 240;
     const say = (along: number) => {
       const p = pointOn(leg, along);
-      return advise(stateAt(p.x, p.y), ROUND_GRID, route, { waiting: false, suppressWait: false, caller, dt: DT, hold })?.word;
+      return advise(stateAt(p.x, p.y), gridFor(ROUND_MAP), route, { waiting: false, suppressWait: false, caller, dt: DT, hold })?.word;
     };
     expect(say(leg.length - lead - 0.1 * 240)).toBe(leg.dir);
     expect(say(leg.length - lead + 0.1 * 240)).toBe(next.dir);
@@ -495,7 +496,7 @@ describe('predictive caller scenarios', () => {
       if (entry.t < wait.t + 0.4 || legs === undefined) continue;
       const here = { x: entry.state.x, y: entry.state.y };
       const plan = [holdAct(null, 0.35), followAct(2.4)];
-      const result = simulate(here, plan, { legs, index: entry.memory.caller?.legIndex ?? 0 }, droneTimeline(entry.state), 8);
+      const result = simulate(ROUND_MAP, DRONE_SPEED, here, plan, { legs, index: entry.memory.caller?.legIndex ?? 0 }, droneTimeline(entry.state), 8);
       if (result.hitAt === Infinity) {
         free = entry.t;
         break;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { NO_INPUT, type GameState, type InputState } from '../game';
 import { EMPTY_HOLD, advise, holdWord, predictedStart, rerouteCaller, type CallWord, type CallerMemory, type WordHold } from './caller';
-import { ROUND_GRID, type Grid } from './grid';
+import { gridFor, type Grid } from './grid';
 import { withoutHop } from './legs';
 import { findRoute, type Direction, type Route } from './route';
 
@@ -60,7 +60,7 @@ export function botStep(
   memory: BotMemory,
   state: GameState,
   dt: number,
-  grid: Grid = ROUND_GRID,
+  grid: Grid = gridFor(state.map),
 ): BotStep {
   if (state.phase !== 'playing') return { memory: createBotMemory(), input: NO_INPUT, advice: null, escape: false };
 
@@ -81,7 +81,7 @@ export function botStep(
   if (mustReplan || advice?.replan === true || (strayed && sinceReplan >= REPLAN_INTERVAL - 1e-9)) {
     const from = predictedStart(state, caller, memory.hold);
     route = findRoute(grid, from.x, from.y, state.cores);
-    if (route !== null) route = { ...route, legs: withoutHop(route.legs, from) };
+    if (route !== null) route = { ...route, legs: withoutHop(route.legs, from, state.map) };
     sinceReplan = 0;
     replans += 1;
     caller = route === null ? null : rerouteCaller(caller, route);

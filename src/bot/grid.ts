@@ -3,7 +3,6 @@ import {
   CORE_RADIUS,
   DRONE_RADIUS,
   PLAYER_SIZE,
-  ROUND_MAP,
   circleTouchesSquare,
   squareOverlapsRect,
   type GameMap,
@@ -26,6 +25,8 @@ export const SWEPT_DISTANCE = DRONE_RADIUS + PLAYER_SIZE / 2 + 10;
 export const SWEPT_WEIGHT = 20;
 
 export interface Grid {
+  /** The map the grid is built from. */
+  readonly map: GameMap;
   readonly cols: number;
   readonly rows: number;
   readonly cellSize: number;
@@ -104,7 +105,7 @@ function computeWallDistance(free: Uint8Array, cols: number, rows: number, cellS
 }
 
 /** Builds the navigation grid of a map. Pure and deterministic. */
-export function buildGrid(map: GameMap = ROUND_MAP, cellSize: number = CELL_SIZE): Grid {
+export function buildGrid(map: GameMap, cellSize: number = CELL_SIZE): Grid {
   const cols = Math.floor(map.width / cellSize);
   const rows = Math.floor(map.height / cellSize);
   const size = PLAYER_SIZE + 2 * CLEARANCE;
@@ -145,11 +146,20 @@ export function buildGrid(map: GameMap = ROUND_MAP, cellSize: number = CELL_SIZE
       }
     }
   }
-  return { cols, rows, cellSize, cores: map.cores, free, coreAt, wallDistance: computeWallDistance(free, cols, rows, cellSize), droneDistance };
+  return { map, cols, rows, cellSize, cores: map.cores, free, coreAt, wallDistance: computeWallDistance(free, cols, rows, cellSize), droneDistance };
 }
 
-/** The grid of the round map. Immutable, derived from constants only. */
-export const ROUND_GRID: Grid = buildGrid();
+const grids = new WeakMap<GameMap, Grid>();
+
+/** The grid of a map, built on the first request and remembered. */
+export function gridFor(map: GameMap): Grid {
+  let grid = grids.get(map);
+  if (grid === undefined) {
+    grid = buildGrid(map);
+    grids.set(map, grid);
+  }
+  return grid;
+}
 
 export function cellCenter(grid: Grid, index: number): Vec {
   const col = index % grid.cols;
