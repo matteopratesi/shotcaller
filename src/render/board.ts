@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: Apache-2.0
+import { formatRow, type Score } from '../scores';
+import { DARK, text } from './draw';
+
+export const BOARD_TITLE = 'SHOTCALLER LEADERBOARD';
+export const BOARD_EMPTY = 'No scores yet. Be the first!';
+export const BOARD_HINT = 'Click a row, then press Delete to remove it. Esc: deselect.';
+
+export type BoardSection = 'today' | 'all' | 'solo';
+
+export interface BoardRow {
+  readonly section: BoardSection;
+  readonly score: Score;
+  readonly rank: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** Font size for the row text. */
+  readonly font: number;
+}
+
+export interface BoardLists {
+  readonly today: readonly Score[];
+  readonly all: readonly Score[];
+  readonly solo: readonly Score[];
+}
+
+export interface BoardLayout {
+  readonly rows: readonly BoardRow[];
+  readonly headers: readonly { readonly label: string; readonly x: number; readonly y: number; readonly font: number }[];
+}
+
+/** Where every row goes on a canvas of `w` by `h`. Pure, so clicks can be matched to rows. */
+export function boardLayout(lists: BoardLists, w: number, h: number): BoardLayout {
+  const rows: BoardRow[] = [];
+  const headers: { label: string; x: number; y: number; font: number }[] = [];
+  const colWidth = w * 0.46;
+  const bigRow = h * 0.057;
+  const smallRow = h * 0.03;
+  const place = (
+    section: BoardSection,
+    list: readonly Score[],
+    x: number,
+    top: number,
+    rowHeight: number,
+    label: string,
+  ): void => {
+    headers.push({ label, x: x + colWidth / 2, y: top - rowHeight * 0.8, font: rowHeight * 0.7 });
+    list.forEach((score, i) => {
+      rows.push({
+        section,
+        score,
+        rank: i + 1,
+        x,
+        y: top + i * rowHeight,
+        width: colWidth,
+        height: rowHeight,
+        font: rowHeight * 0.62,
+      });
+    });
+  };
+  place('today', lists.today, w * 0.03, h * 0.2, bigRow, 'TODAY  (2 PLAYERS)');
+  place('all', lists.all, w * 0.51, h * 0.2, bigRow, 'ALL TIME  (2 PLAYERS)');
+  place('solo', lists.solo, w * 0.03, h * 0.855, smallRow, 'SOLO TOP 5');
+  return { rows, headers };
+}
+
+/** The row under a point, or null. */
+export function rowAt(layout: BoardLayout, x: number, y: number): BoardRow | null {
+  for (const row of layout.rows) {
+    if (x >= row.x && x < row.x + row.width && y >= row.y && y < row.y + row.height) return row;
+  }
+  return null;
+}
+
+/** Identity of a row on screen: the same score can show in two lists. */
+function isSelected(row: BoardRow, selected: string | null): boolean {
+  return selected !== null && row.score.id === selected;
+}
+
+/** Draws the whole board. `highlighted` holds the ids of freshly saved scores. */
+export function drawBoard(
+  c: CanvasRenderingContext2D,
+  lists: BoardLists,
+  highlighted: ReadonlySet<string>,
+  selected: string | null,
+  w: number,
+  h: number,
+): void {
+  c.fillStyle = DARK;
+  c.fillRect(0, 0, w, h);
+  const u = Math.min(w, h * 1.6) / 100;
+  text(c, BOARD_TITLE, w / 2, h * 0.07, u * 5.5, '#ffd34d', 'bold');
+  const empty = lists.today.length === 0 && lists.all.length === 0 && lists.solo.length === 0;
+  if (empty) {
+    text(c, BOARD_EMPTY, w / 2, h / 2, u * 4, '#d7dbe6', 'bold');
+    return;
+  }
+  const layout = boardLayout(lists, w, h);
+  for (const header of layout.headers) text(c, header.label, header.x, header.y, header.font, '#8a91a5', 'bold');
+  for (const row of layout.rows) {
+    const fresh = highlighted.has(row.score.id);
+    const chosen = isSelected(row, selected);
+    if (fresh || chosen) {
+      c.fillStyle = chosen ? 'rgba(255, 77, 94, 0.35)' : 'rgba(77, 255, 208, 0.25)';
+      c.fillRect(row.x, row.y, row.width, row.height * 0.92);
+    }
+    const label = formatRow(row.rank, row.score);
+    let font = row.font;
+    c.font = `bold ${font}px system-ui, sans-serif`;
+    const natural = c.measureText(label).width;
+    const room = row.width * 0.96;
+    if (natural > room) font *= room / natural;
+    c.font = `bold ${font}px system-ui, sans-serif`;
+    c.fillStyle = fresh ? '#4dffd0' : row.rank === 1 ? '#ffd34d' : '#ffffff';
+    c.textAlign = 'left';
+    c.textBaseline = 'middle';
+    c.fillText(label, row.x + row.width * 0.02, row.y + row.height * 0.46);
+  }
+  text(c, BOARD_HINT, w * 0.75, h * 0.93, u * 1.4, '#5b6a8f');
+}

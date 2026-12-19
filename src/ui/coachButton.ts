@@ -4,6 +4,10 @@ import type { Role } from '../role';
 export const COACH_WINDOW_NAME = 'shotcaller-coach';
 export const COACH_BUTTON_LABEL = 'Open coach window';
 export const SOLO_BUTTON_LABEL = 'Play solo';
+export const BOARD_BUTTON_LABEL = 'Open leaderboard';
+export const BOARD_WINDOW_NAME = 'shotcaller-board';
+export const BOARD_BLOCKED =
+  'The popup was blocked. Open the same address with ?role=board in another window by hand.';
 export const COACH_INSTRUCTIONS =
   'Drag the coach window to the second screen, then click the player window.';
 
@@ -36,7 +40,7 @@ function styleButton(button: HTMLButtonElement): void {
 }
 
 /**
- * HTML overlay with a button that opens the coach in a popup, and one that starts a solo game. The popup is opened from the
+ * HTML overlay with a button that opens the coach in a popup, one that starts a solo game and one that opens the leaderboard. The popup is opened from the
  * click itself (a user gesture); if the browser blocks it, the page switches to split mode.
  */
 export function createCoachButton(parent: HTMLElement = document.body): CoachButton {
@@ -63,11 +67,17 @@ export function createCoachButton(parent: HTMLElement = document.body): CoachBut
   const soloButton = document.createElement('button');
   soloButton.textContent = SOLO_BUTTON_LABEL;
   styleButton(soloButton);
-  row.append(button, soloButton);
+  const boardButton = document.createElement('button');
+  boardButton.textContent = BOARD_BUTTON_LABEL;
+  styleButton(boardButton);
+  row.append(button, soloButton, boardButton);
   const hint = document.createElement('p');
   hint.textContent = COACH_INSTRUCTIONS;
   hint.style.margin = '0';
-  box.append(row, hint);
+  const blocked = document.createElement('p');
+  blocked.textContent = BOARD_BLOCKED;
+  Object.assign(blocked.style, { margin: '0', color: '#ff4d5e', display: 'none' });
+  box.append(row, hint, blocked);
   parent.append(box);
 
   const onClick = (): void => {
@@ -83,16 +93,27 @@ export function createCoachButton(parent: HTMLElement = document.body): CoachBut
   const onSolo = (): void => {
     window.location.assign(roleUrl(window.location.href, 'solo'));
   };
+  const onBoard = (): void => {
+    const popup = window.open(
+      roleUrl(window.location.href, 'board'),
+      BOARD_WINDOW_NAME,
+      'popup=yes,width=1280,height=720',
+    );
+    blocked.style.display = popup === null || popup.closed ? 'block' : 'none';
+  };
   button.addEventListener('click', onClick);
+  boardButton.addEventListener('click', onBoard);
   soloButton.addEventListener('click', onSolo);
 
   return {
     setVisible: (visible) => {
       box.style.display = visible ? 'flex' : 'none';
+      if (!visible) blocked.style.display = 'none';
     },
     dispose: () => {
       button.removeEventListener('click', onClick);
       soloButton.removeEventListener('click', onSolo);
+      boardButton.removeEventListener('click', onBoard);
       box.remove();
     },
   };
