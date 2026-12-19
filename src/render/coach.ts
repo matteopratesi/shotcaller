@@ -5,7 +5,7 @@ import {
   type GameState,
   type Vec,
 } from '../game';
-import { DARK, drawEnd, drawHudBand, drawPlayer, drawWorld, fitView, hudBand, text, type View } from './draw';
+import { DARK, drawEnd, drawHudBand, drawPlayer, drawSelect, drawWorld, fitView, hudBand, text, type View } from './draw';
 import { drawNotice } from './notice';
 
 export const COACH_TITLE = 'Coach screen. You see everything. Guide the player with your voice.';
@@ -89,6 +89,10 @@ export function renderCoach(
   if (state.phase === 'title') {
     text(c, 'SHOTCALLER', w / 2, h * 0.4, u * 10, '#ffd34d', 'bold');
     text(c, COACH_TITLE, w / 2, h * 0.55, u * 2.4, '#d7dbe6');
+    return;
+  }
+  if (state.phase === 'select') {
+    drawSelect(c, state, w, h, true);
     return;
   }
   if (state.phase === 'end') {

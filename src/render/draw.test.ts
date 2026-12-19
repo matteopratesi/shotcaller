@@ -1,7 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { ROUND_MAP } from '../game';
-import { fitView, hudBand, hudLayout } from './draw';
+import { ROUND_MAP, createState } from '../game';
+import { renderCoach } from './coach';
+import { COACH_SELECT, SELECT_HELP, fitView, hudBand, hudLayout, render, selectCount } from './draw';
+
+/** A canvas context that records the text drawn on it. */
+function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
+  const texts: string[] = [];
+  const c = new Proxy({} as Record<string, unknown>, {
+    get: (target, key) => {
+      if (key === 'fillText') return (value: string) => texts.push(value);
+      if (key === 'measureText') return (value: string) => ({ width: value.length * 10 });
+      if (typeof key === 'string' && key in target) return target[key];
+      return () => undefined;
+    },
+    set: (target, key, value) => {
+      target[String(key)] = value;
+      return true;
+    },
+  });
+  return { c: c as unknown as CanvasRenderingContext2D, texts };
+}
+
 
 const VIEWS: readonly (readonly [number, number])[] = [
   [1600, 900],
@@ -45,5 +65,31 @@ describe('HUD band', () => {
   it('is unchanged without a band', () => {
     const view = fitView(ROUND_MAP, 1600, 900);
     expect(view.oy).toBeCloseTo((900 - ROUND_MAP.height * view.scale) / 2, 6);
+  });
+});
+
+describe('level choice screen', () => {
+  const selecting = { ...createState(3), phase: 'select' as const };
+
+  it('shows the four levels, the help line and the count', () => {
+    const { c, texts } = recorder();
+    render(c, { ...selecting, phaseTime: 1.2 }, 1600, 900);
+    expect(texts).toContain(SELECT_HELP);
+    expect(texts).toContain('EASY');
+    expect(texts).toContain('DEATH MODE');
+    expect(texts).toContain('4');
+    expect(texts).not.toContain('Press an arrow key to start');
+  });
+
+  it('counts from 5 to 1', () => {
+    expect(selectCount({ phaseTime: 0 })).toBe(5);
+    expect(selectCount({ phaseTime: 4.9 })).toBe(1);
+  });
+
+  it('tells the coach who is choosing', () => {
+    const { c, texts } = recorder();
+    renderCoach(c, selecting, [], 1600, 900);
+    expect(texts).toContain(COACH_SELECT);
+    expect(texts).toContain('5');
   });
 });

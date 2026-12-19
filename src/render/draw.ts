@@ -4,7 +4,9 @@ import {
   DRONE_RADIUS,
   END_LOCK_SECONDS,
   LEVELS,
+  LEVEL_IDS,
   PLAYER_SIZE,
+  SELECT_SECONDS,
   coresTaken,
   type GameMap,
   type GameState,
@@ -81,6 +83,47 @@ function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: bool
   text(c, 'One sees. One moves. Talk.', w / 2, h * 0.52, u * 3.2, '#d7dbe6');
   if (solo) text(c, 'Solo mode: the caller tells you where to go', w / 2, h * 0.59, u * 2.2, '#4dffd0');
   text(c, 'Press an arrow key to start', w / 2, h * 0.67, u * 2.4, '#8a91a5');
+}
+
+export const SELECT_HELP = '↑ ↓ level   → or ← play now';
+export const COACH_SELECT = 'The player is choosing the level';
+const CORE_COLOR = '#4dffd0';
+
+/** The number shown by the level-choice countdown, from SELECT_SECONDS down to 1. */
+export function selectCount(state: Pick<GameState, 'phaseTime'>): number {
+  return Math.min(SELECT_SECONDS, Math.max(1, Math.ceil(SELECT_SECONDS - state.phaseTime)));
+}
+
+/** The four level names in a column, the chosen one big and highlighted, with the countdown to the right. */
+export function drawSelect(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  w: number,
+  h: number,
+  coach = false,
+): void {
+  const u = Math.min(w, h * 1.6) / 100;
+  const chosen = u * (coach ? 3.6 : 5.4);
+  const other = u * (coach ? 2.2 : 3.2);
+  const top = coach ? 0.3 : 0.2;
+  const gap = coach ? 0.12 : 0.15;
+  LEVEL_IDS.forEach((id, i) => {
+    const y = h * (top + i * gap);
+    const label = LEVELS[id].label;
+    if (id !== state.level) {
+      text(c, label, w / 2, y, other, SECONDARY_COLOR, 'bold');
+      return;
+    }
+    const color = id === 'death' ? DRONE_COLOR : CORE_COLOR;
+    text(c, label, w / 2, y, chosen, color, 'bold');
+    c.font = `bold ${chosen}px ${FONT}`;
+    const half = c.measureText(label).width / 2 + chosen * 0.9;
+    text(c, '>', w / 2 - half, y, chosen, color, 'bold');
+    text(c, '<', w / 2 + half, y, chosen, color, 'bold');
+  });
+  text(c, String(selectCount(state)), w * 0.8, h * (top + gap * 1.5), u * (coach ? 12 : 22), '#ffffff', 'bold');
+  if (coach) text(c, COACH_SELECT, w / 2, h * 0.14, u * 3, CORE_COLOR, 'bold');
+  else text(c, SELECT_HELP, w / 2, h * 0.9, u * 2.4, SECONDARY_COLOR);
 }
 
 export function drawEnd(
@@ -235,6 +278,10 @@ export function render(
   c.fillRect(0, 0, w, h);
   if (state.phase === 'title') {
     drawTitle(c, w, h, solo);
+    return;
+  }
+  if (state.phase === 'select') {
+    drawSelect(c, state, w, h);
     return;
   }
   if (state.phase === 'end' || state.phase === 'naming') {
