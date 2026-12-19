@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { PLAYER_SPEED } from '../game';
-import { cellCenter, cellIndexAt, nearestFreeCell, type Grid } from './grid';
+import { SWEPT_DISTANCE, SWEPT_WEIGHT, cellCenter, cellIndexAt, nearestFreeCell, type Grid } from './grid';
 import { buildLegs, type Leg } from './legs';
 
 export type Direction = 'left' | 'right' | 'up' | 'down';
@@ -49,17 +49,28 @@ export const WALL_RANGE = 100;
 /** Extra cost, as a multiple of a plain step, of a cell right against a wall. */
 export const WALL_WEIGHT = 6;
 
-/** Cells closer than this to a drone patrol line cost more: a coach avoids the drones' lanes. */
-export const DRONE_RANGE = 200;
-export const DRONE_WEIGHT = 10;
-/** Price, in cells, of ending the route right on a drone's patrol line. */
-export const TARGET_RISK = 20;
+export { SWEPT_DISTANCE, SWEPT_WEIGHT };
+/** Only the cells this close to the center of a core are targets, so the last leg ends well inside the contact zone. */
+export const TARGET_RADIUS = 10;
 
-/** Cost of walking through one cell: 1 in the open, up to `1 + WALL_WEIGHT` against a wall. */
+/**
+ * Cost of walking through one cell: 1 in the open, up to `1 + WALL_WEIGHT` against a wall, and
+ * `SWEPT_WEIGHT` more in a cell swept by a drone. Where the drones will be is the simulation's
+ * business: here they only make the route cross their lanes instead of running along them.
+ */
 export function cellCost(grid: Grid, cell: number): number {
   const near = Math.max(0, 1 - (grid.wallDistance[cell] ?? 0) / WALL_RANGE);
-  const drone = Math.max(0, 1 - (grid.droneDistance[cell] ?? Infinity) / DRONE_RANGE);
-  return 1 + WALL_WEIGHT * near * near + DRONE_WEIGHT * drone * drone;
+  const swept = (grid.droneDistance[cell] ?? Infinity) < SWEPT_DISTANCE ? SWEPT_WEIGHT : 0;
+  return 1 + WALL_WEIGHT * near * near + swept;
+}
+
+/** True when the cell is a target: close to the center of a core not yet taken. */
+function isTargetCell(grid: Grid, cell: number, taken: readonly boolean[]): boolean {
+  const core = grid.coreAt[cell] ?? -1;
+  if (grid.free[cell] !== 1 || core < 0 || taken[core] === true) return false;
+  const center = grid.cores[core];
+  const c = cellCenter(grid, cell);
+  return center !== undefined && Math.hypot(c.x - center.x, c.y - center.y) <= TARGET_RADIUS;
 }
 
 /** Binary min-heap of (cell, cost) pairs with lazy deletion. */
@@ -114,8 +125,7 @@ function pathLengths(grid: Grid, taken: readonly boolean[]): Float64Array {
   let head = 0;
   let tail = 0;
   for (let i = 0; i < total; i++) {
-    const core = grid.coreAt[i] ?? -1;
-    if (grid.free[i] === 1 && core >= 0 && taken[core] !== true) {
+    if (isTargetCell(grid, i, taken)) {
       distance[i] = 0;
       queue[tail++] = i;
     }
@@ -133,31 +143,30 @@ function pathLengths(grid: Grid, taken: readonly boolean[]): Float64Array {
   return distance;
 }
 
-/**
- * Cheapest route, in cells, from the player to the closest core not yet taken. One Dijkstra
- * search runs from all target cells at once over the whole grid (a few thousand cells); a
- * cell costs more the closer it is to a wall, so the route runs down the middle of corridors.
- * The resulting field is kept in the route: it tells how far any point is from the core.
- */
-export function findRoute(
-  grid: Grid,
-  x: number,
-  y: number,
-  taken: readonly boolean[],
-): Route | null {
-  const start = nearestFreeCell(grid, x, y);
-  if (start < 0) return null;
+interface CostFields {
+  readonly field: Float64Array;
+  readonly distance: Float64Array;
+}
+
+/** The fields depend only on the grid and on the cores taken: they are kept until those change. */
+const FIELD_CACHE = new WeakMap<Grid, Map<string, CostFields>>();
+
+function costFields(grid: Grid, taken: readonly boolean[]): CostFields {
+  let byGrid = FIELD_CACHE.get(grid);
+  if (byGrid === undefined) {
+    byGrid = new Map();
+    FIELD_CACHE.set(grid, byGrid);
+  }
+  const key = grid.cores.map((_, i) => (taken[i] === true ? '1' : '0')).join('');
+  const known = byGrid.get(key);
+  if (known !== undefined) return known;
   const total = grid.cols * grid.rows;
   const field = new Float64Array(total).fill(Infinity);
   const heap = new Heap();
   for (let i = 0; i < total; i++) {
-    const core = grid.coreAt[i] ?? -1;
-    if (grid.free[i] === 1 && core >= 0 && taken[core] !== true) {
-      // A core inside a drone's patrol is the last one to go for: its cell starts with a price.
-      const risk = Math.max(0, 1 - (grid.droneDistance[i] ?? Infinity) / DRONE_RANGE);
-      const start = TARGET_RISK * grid.cellSize * risk * risk;
-      field[i] = start;
-      heap.push(i, start);
+    if (isTargetCell(grid, i, taken)) {
+      field[i] = 0;
+      heap.push(i, 0);
     }
   }
   while (heap.size > 0) {
@@ -174,17 +183,32 @@ export function findRoute(
       }
     }
   }
+  const fields = { field, distance: pathLengths(grid, taken) };
+  byGrid.set(key, fields);
+  return fields;
+}
+
+/**
+ * Cheapest route, in cells, from the player to the closest core not yet taken. One Dijkstra
+ * search runs from all target cells at once over the whole grid (a few thousand cells); a
+ * cell costs more the closer it is to a wall, so the route runs down the middle of corridors.
+ * The resulting field is kept in the route: it tells how far any point is from the core.
+ */
+export function findRoute(
+  grid: Grid,
+  x: number,
+  y: number,
+  taken: readonly boolean[],
+): Route | null {
+  const start = nearestFreeCell(grid, x, y);
+  if (start < 0) return null;
+  const { field, distance } = costFields(grid, taken);
   if (!Number.isFinite(field[start])) return null;
-  const distance = pathLengths(grid, taken);
 
   const cells = [start];
   let current = start;
   let last: Direction | null = null;
-  const isTarget = (cell: number): boolean => {
-    const core = grid.coreAt[cell] ?? -1;
-    return core >= 0 && taken[core] !== true;
-  };
-  while (!isTarget(current)) {
+  while (!isTargetCell(grid, current, taken)) {
     let chosen = -1;
     let chosenDir: Direction | null = null;
     let chosenValue = Infinity;

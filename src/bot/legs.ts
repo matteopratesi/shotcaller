@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { PLAYER_SIZE, ROUND_MAP, squareOverlapsRect, type GameMap, type Vec } from '../game';
-import { cellCenter, cellIndexAt, type Grid } from './grid';
+import { cellCenter, cellIndexAt, isSwept, type Grid } from './grid';
 import type { Direction } from './route';
 
 /** A leg shorter than this has no word of its own: it is joined to a neighbor when it can be. */
@@ -21,7 +21,21 @@ export interface Leg {
   readonly length: number;
   /** Distance from the end of the leg to the wall it ends against, when the turn is made by the wall. */
   readonly overrun?: number;
+  /** True when the turn at the end of the leg is too tight to succeed if the player is 24 units off. */
+  readonly narrow?: boolean;
 }
+
+/** How far, along a leg, a player may turn too early or too late and still make the turn. */
+export const TURN_ERROR = 24;
+/** A leg that ends against a wall closer than this is a wall leg: the wall makes the turn. */
+export const OVERRUN_MAX = 100;
+/** The corner of an open turn is moved by 12 to 48 units to make the turn easier. */
+const CORNER_SHIFTS: readonly number[] = [12, -12, 24, -24, 36, -36, 48, -48];
+/** A leg longer than this has at most `SWEPT_SHARE` of its points in swept cells. */
+const SWEPT_LENGTH = 100;
+const SWEPT_SHARE = 0.25;
+/** A first leg shorter than this, only there to line the player up, can be dropped. */
+export const HOP_MAX = 100;
 
 const UNIT: Readonly<Record<Direction, Vec>> = {
   right: { x: 1, y: 0 },
@@ -48,6 +62,7 @@ function squareFree(map: GameMap, x: number, y: number, margin: number): boolean
 
 /** True when the player square can slide straight from `a` to `b` without touching a wall. */
 export function segmentClear(a: Vec, b: Vec, map: GameMap = ROUND_MAP, margin: number = LEG_MARGIN): boolean {
+  if (Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9) return alignedClear(a, b, map, margin);
   const length = Math.hypot(b.x - a.x, b.y - a.y);
   const n = Math.max(1, Math.ceil(length / SAMPLE_STEP));
   for (let i = 0; i <= n; i++) {
@@ -55,6 +70,21 @@ export function segmentClear(a: Vec, b: Vec, map: GameMap = ROUND_MAP, margin: n
     if (!squareFree(map, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, margin)) return false;
   }
   return true;
+}
+
+/** Exact for a segment along an axis: the square sweeps a rectangle, checked against the walls. */
+function alignedClear(a: Vec, b: Vec, map: GameMap, margin: number): boolean {
+  const half = PLAYER_SIZE / 2;
+  const reach = (PLAYER_SIZE + margin) / 2;
+  const minX = Math.min(a.x, b.x);
+  const maxX = Math.max(a.x, b.x);
+  const minY = Math.min(a.y, b.y);
+  const maxY = Math.max(a.y, b.y);
+  if (minX < half || maxX > map.width - half || minY < half || maxY > map.height - half) return false;
+  return !map.walls.some(
+    (wall) =>
+      minX - reach < wall.x + wall.w && maxX + reach > wall.x && minY - reach < wall.y + wall.h && maxY + reach > wall.y,
+  );
 }
 
 function directionOf(a: Vec, b: Vec): Direction | null {
@@ -98,7 +128,7 @@ function shortLegs(points: readonly Vec[]): number {
  * the swap is kept when the player square (with a margin) still passes and it leaves fewer
  * short legs, or as many but fewer legs.
  */
-function squareCorners(points: Vec[], map: GameMap): Vec[] {
+function squareCorners(points: Vec[], grid: Grid, map: GameMap): Vec[] {
   let current = tidy(points);
   let improved = true;
   while (improved) {
@@ -116,6 +146,7 @@ function squareCorners(points: Vec[], map: GameMap): Vec[] {
       if (dx === null || dx !== dz) continue;
       const horizontal = dx === 'left' || dx === 'right';
       const corner: Vec = horizontal ? { x: p0.x, y: p3.y } : { x: p3.x, y: p0.y };
+      if (isSwept(grid, corner.x, corner.y)) continue;
       if (!segmentClear(p0, corner, map) || !segmentClear(corner, p3, map)) continue;
       const candidate = tidy([...current.slice(0, i + 1), corner, ...current.slice(i + 3)]);
       const short = shortLegs(candidate);
@@ -170,13 +201,152 @@ function lengthOf(a: Vec, b: Vec): number {
 }
 
 /**
+ * True when a straight line keeps off the drone lanes: a line longer than `SWEPT_LENGTH` has at
+ * most a quarter of its points in swept cells, unless it starts inside one already.
+ */
+function sweptOk(grid: Grid, a: Vec, b: Vec): boolean {
+  const length = lengthOf(a, b);
+  if (length <= SWEPT_LENGTH || isSwept(grid, a.x, a.y)) return true;
+  const n = Math.max(1, Math.ceil(length / 4));
+  let swept = 0;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    if (isSwept(grid, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) swept++;
+  }
+  return swept <= SWEPT_SHARE * (n + 1);
+}
+
+/** Distance along the axis of the word of `a` to `b`. */
+function axisLength(a: Vec, b: Vec): number {
+  const u = UNIT[wordOf(a, b)];
+  return (b.x - a.x) * u.x + (b.y - a.y) * u.y;
+}
+
+/**
+ * How far past the corner `b` the player goes before a wall stops it, when the wall makes the
+ * turn: it is within `OVERRUN_MAX`, the way after is clear from the stopping point, and the
+ * stretch to it is not swept. Null when the turn is open.
+ */
+function wallStop(grid: Grid, a: Vec, b: Vec, c: Vec, map: GameMap): number | null {
+  const u = UNIT[wordOf(a, b)];
+  const v = UNIT[wordOf(b, c)];
+  if (Math.abs(u.x * v.x + u.y * v.y) > 0.5) return null;
+  let d = 0;
+  while (d < OVERRUN_MAX && squareFree(map, b.x + u.x * (d + 1), b.y + u.y * (d + 1), 0)) d++;
+  if (d >= OVERRUN_MAX) return null;
+  const stop = { x: b.x + u.x * d, y: b.y + u.y * d };
+  const reach = Math.min(axisLength(b, c), OVERRUN_MAX);
+  if (!segmentClear(stop, { x: stop.x + v.x * reach, y: stop.y + v.y * reach }, map, 0)) return null;
+  for (let k = 0; k <= d; k += 4) {
+    if (isSwept(grid, b.x + u.x * k, b.y + u.y * k)) return null;
+  }
+  return d;
+}
+
+/** True when the turn at `b` still works if the player turns `error` units too early or too late. */
+function turnSucceeds(a: Vec, b: Vec, c: Vec, map: GameMap, error: number = TURN_ERROR): boolean {
+  const u = UNIT[wordOf(a, b)];
+  const v = UNIT[wordOf(b, c)];
+  const reach = Math.min(axisLength(b, c), OVERRUN_MAX);
+  for (const e of [-error, error]) {
+    const at = { x: b.x + u.x * e, y: b.y + u.y * e };
+    if (!segmentClear(b, at, map, 0)) return false;
+    if (!segmentClear(at, { x: at.x + v.x * reach, y: at.y + v.y * reach }, map, 0)) return false;
+  }
+  return true;
+}
+
+/** True when the turn from `leg` to `next` works with the player `error` units off. */
+export function legTurnSucceeds(leg: Leg, next: Leg, map: GameMap = ROUND_MAP, error: number = TURN_ERROR): boolean {
+  return turnSucceeds(leg.from, leg.to, next.to, map, error);
+}
+
+/** Moves the corners of open turns that fail with a player 24 units off, 12 to 48 units along the leg. */
+function shiftCorners(grid: Grid, points: Vec[], map: GameMap): void {
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i + 1 < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const c = points[i + 1];
+      if (a === undefined || b === undefined || c === undefined) continue;
+      if (wordOf(b, c) === wordOf(a, b) || wallStop(grid, a, b, c, map) !== null || turnSucceeds(a, b, c, map)) continue;
+      const u = UNIT[wordOf(a, b)];
+      const last = c === points[points.length - 1];
+      for (const d of CORNER_SHIFTS) {
+        const moved = { x: b.x + u.x * d, y: b.y + u.y * d };
+        if (axisLength(a, moved) < 20 || wordOf(a, moved) !== wordOf(a, b) || wordOf(moved, c) !== wordOf(b, c)) continue;
+        if (isSwept(grid, moved.x, moved.y)) continue;
+        if (!segmentClear(a, moved, map) || !segmentClear(moved, c, map)) continue;
+        if (!sweptOk(grid, a, moved) || !sweptOk(grid, moved, c)) continue;
+        if (!skewOk(a, moved, MAX_SKEW + 10) || !skewOk(moved, c, last ? MAX_FINAL_SKEW : MAX_SKEW + 10)) continue;
+        if (wallStop(grid, a, moved, c, map) === null && !turnSucceeds(a, moved, c, map)) continue;
+        points[i] = moved;
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * Cuts a long leg that runs too much in swept cells at its first swept point: the leg before it
+ * ends at the lane, the one after starts inside it. Both go the same way, so nothing turns.
+ */
+function splitSwept(grid: Grid, points: Vec[]): void {
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i];
+    const b = points[i + 1];
+    if (a === undefined || b === undefined || sweptOk(grid, a, b)) continue;
+    const n = Math.max(1, Math.ceil(lengthOf(a, b) / 4));
+    for (let k = 1; k <= n; k++) {
+      const p = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+      if (!isSwept(grid, p.x, p.y)) continue;
+      points.splice(i + 1, 0, p);
+      break;
+    }
+  }
+}
+
+/** Drops the corner of two consecutive legs that go opposite ways: a spur. */
+function removeSpurs(points: Vec[], map: GameMap): void {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 1; i + 1 < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      const c = points[i + 1];
+      if (a === undefined || b === undefined || c === undefined) continue;
+      if (wordOf(a, b) !== oppositeOf(wordOf(b, c)) || !segmentClear(a, c, map)) continue;
+      points.splice(i, 1);
+      changed = true;
+      break;
+    }
+  }
+}
+
+/**
+ * Drops a first leg shorter than `HOP_MAX` that only lines the player up, when the second leg can
+ * be walked from where the player is. The second leg then starts at the player.
+ */
+export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap = ROUND_MAP): readonly Leg[] {
+  const first = legs[0];
+  const second = legs[1];
+  if (first === undefined || second === undefined || first.length >= HOP_MAX) return legs;
+  const u = UNIT[second.dir];
+  const reach = Math.min(second.length, HOP_MAX);
+  if (!segmentClear(p, { x: p.x + u.x * reach, y: p.y + u.y * reach }, map, 0)) return legs;
+  if (wordOf(p, second.to) !== second.dir || lengthOf(p, second.to) < 1) return legs;
+  return [{ ...second, from: p, length: lengthOf(p, second.to) }, ...legs.slice(2)];
+}
+
+/**
  * Turns a route of adjacent cells into long straight legs, as few as the walls allow: from each
  * point the leg is stretched as far as the player square (with a margin) goes through without
  * touching a wall, and its drift from the axis of its word stays small. A leg shorter than
  * `MIN_LEG` is then joined to a neighbor when the joined leg is still straight and clear.
  */
 export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap = ROUND_MAP): Leg[] {
-  const centers = squareCorners(cells.map((cell) => cellCenter(grid, cell)), map);
+  const centers = squareCorners(cells.map((cell) => cellCenter(grid, cell)), grid, map);
   const points: Vec[] = [];
   let i = 0;
   const first = centers[0];
@@ -189,13 +359,13 @@ export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap = R
     for (let j = i + 2; j < centers.length; j++) {
       const to = centers[j];
       const limit = j === centers.length - 1 ? MAX_FINAL_SKEW : MAX_SKEW;
-      if (to === undefined || !skewOk(from, to, limit) || !cellsFree(grid, from, to)) break;
+      if (to === undefined || !skewOk(from, to, limit) || !cellsFree(grid, from, to) || !sweptOk(grid, from, to)) break;
       reach = j;
     }
     let best = i + 1;
     for (let j = reach; j > i + 1; j--) {
       const to = centers[j];
-      if (to !== undefined && segmentClear(from, to, map)) {
+      if (to !== undefined && segmentClear(from, to, map) && sweptOk(grid, from, to)) {
         best = j;
         break;
       }
@@ -219,12 +389,12 @@ export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap = R
       const lastPoint = points[points.length - 1];
       const beforeLimit = b === lastPoint ? MAX_FINAL_SKEW : MAX_SKEW + 10;
       const afterLimit = after === lastPoint ? MAX_FINAL_SKEW : MAX_SKEW + 10;
-      if (before !== undefined && skewOk(before, b, beforeLimit) && segmentClear(before, b, map)) {
+      if (before !== undefined && skewOk(before, b, beforeLimit) && segmentClear(before, b, map) && sweptOk(grid, before, b)) {
         points.splice(k, 1);
         changed = true;
         break;
       }
-      if (after !== undefined && skewOk(a, after, afterLimit) && segmentClear(a, after, map)) {
+      if (after !== undefined && skewOk(a, after, afterLimit) && segmentClear(a, after, map) && sweptOk(grid, a, after)) {
         points.splice(k + 1, 1);
         changed = true;
         break;
@@ -232,14 +402,28 @@ export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap = R
     }
   }
 
+  splitSwept(grid, points);
+  shiftCorners(grid, points, map);
+  removeSpurs(points, map);
   const legs: Leg[] = [];
   for (let k = 0; k + 1 < points.length; k++) {
     const from = points[k];
     const to = points[k + 1];
+    const after = points[k + 2];
     if (from === undefined || to === undefined) continue;
     const length = lengthOf(from, to);
     if (length < 1e-9) continue;
-    legs.push({ from, to, dir: wordOf(from, to), length });
+    const turns = after !== undefined && wordOf(to, after) !== wordOf(from, to);
+    const overrun = after === undefined || !turns ? null : wallStop(grid, from, to, after, map);
+    const narrow = after !== undefined && turns && overrun === null && !turnSucceeds(from, to, after, map);
+    legs.push({
+      from,
+      to,
+      dir: wordOf(from, to),
+      length,
+      ...(overrun === null ? {} : { overrun }),
+      ...(narrow ? { narrow } : {}),
+    });
   }
   return legs;
 }

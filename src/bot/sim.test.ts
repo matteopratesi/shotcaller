@@ -4,7 +4,7 @@ import { NO_INPUT, startRound, step, type GameState } from '../game';
 import { ROUND_GRID } from './grid';
 import { inputFor } from './bot';
 import { findRoute } from './route';
-import { droneTimeline, followAct, holdAct, simulate } from './sim';
+import { WALL_LATE, droneTimeline, followAct, holdAct, simulate } from './sim';
 
 const DT = 1 / 60;
 
@@ -52,14 +52,22 @@ describe('simulate', () => {
     // The reference: presses the word of the leg until its end, then the next one.
     let real = state;
     let index = 0;
+    let blocked = 0;
     const reference: { x: number; y: number }[] = [];
     for (let k = 1; k <= 120; k++) {
       const leg = route.legs[index];
       if (leg === undefined) break;
       const u = { right: [1, 0], left: [-1, 0], down: [0, 1], up: [0, -1] }[leg.dir];
       const travelled = (real.x - leg.from.x) * (u[0] ?? 0) + (real.y - leg.from.y) * (u[1] ?? 0);
-      if (travelled >= leg.length && route.legs[index + 1] !== undefined) index += 1;
+      // An open leg turns at its end, a wall leg 0.12 seconds after the wall has stopped the player.
+      const turn = leg.overrun === undefined ? travelled >= leg.length : blocked >= WALL_LATE;
+      if (turn && route.legs[index + 1] !== undefined) {
+        index += 1;
+        blocked = 0;
+      }
+      const before = real;
       real = step(real, inputFor(route.legs[index]?.dir ?? null), DT);
+      blocked = Math.hypot(real.x - before.x, real.y - before.y) < 1e-6 ? blocked + DT : 0;
       if (k === 60 || k === 120) reference.push({ x: real.x, y: real.y });
     }
     const from = { x: state.x, y: state.y };

@@ -144,6 +144,13 @@ function move(p: Vec, dir: Direction, distance: number): Vec {
   return { x, y };
 }
 
+/** Where the player is after pressing `dir` for `seconds` (stopped by the walls like in the game). */
+export function walk(start: Vec, dir: Direction, seconds: number): Vec {
+  let p = start;
+  for (let left = seconds; left > 1e-9; left -= SIM_STEP) p = move(p, dir, PLAYER_SPEED * Math.min(SIM_STEP, left));
+  return p;
+}
+
 /** The legs being followed: which one, and for how long the player has been held at its wall. */
 interface Follow {
   index: number;

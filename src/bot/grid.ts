@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   CORE_RADIUS,
+  DRONE_RADIUS,
   PLAYER_SIZE,
   ROUND_MAP,
   circleTouchesSquare,
@@ -14,10 +15,22 @@ export const CELL_SIZE = 10;
 /** Extra room kept around the player square in a free cell, in world units. */
 export const CLEARANCE = 3;
 
+/**
+ * A cell closer than this to a drone patrol line is swept by the drone. The drone touches the
+ * player square when their distance is the drone radius (18) plus half the player (16) = 34; the
+ * rest, 10 units, is the margin. The free lanes between the lines are about 45 units from them,
+ * so the margin cannot be wider.
+ */
+export const SWEPT_DISTANCE = DRONE_RADIUS + PLAYER_SIZE / 2 + 10;
+/** Extra cost of walking through a swept cell: the route crosses a lane, it does not run along it. */
+export const SWEPT_WEIGHT = 20;
+
 export interface Grid {
   readonly cols: number;
   readonly rows: number;
   readonly cellSize: number;
+  /** Centers of the cores of the map. */
+  readonly cores: readonly Vec[];
   /** 1 when a player square centered on the cell (plus clearance) touches no wall. */
   readonly free: Uint8Array;
   /** Index of the core a player standing in the cell touches, or -1. */
@@ -132,7 +145,7 @@ export function buildGrid(map: GameMap = ROUND_MAP, cellSize: number = CELL_SIZE
       }
     }
   }
-  return { cols, rows, cellSize, free, coreAt, wallDistance: computeWallDistance(free, cols, rows, cellSize), droneDistance };
+  return { cols, rows, cellSize, cores: map.cores, free, coreAt, wallDistance: computeWallDistance(free, cols, rows, cellSize), droneDistance };
 }
 
 /** The grid of the round map. Immutable, derived from constants only. */
@@ -177,4 +190,10 @@ export function nearestFreeCell(grid: Grid, x: number, y: number): number {
     }
   }
   return best;
+}
+
+/** True when the point is in a cell swept by a drone patrol (outside the grid it is not). */
+export function isSwept(grid: Grid, x: number, y: number): boolean {
+  const cell = cellIndexAt(grid, x, y);
+  return cell >= 0 && (grid.droneDistance[cell] ?? Infinity) < SWEPT_DISTANCE;
 }

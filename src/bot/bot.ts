@@ -2,7 +2,9 @@
 import { NO_INPUT, type GameState, type InputState } from '../game';
 import { advise, rerouteCaller, type CallWord, type CallerMemory } from './caller';
 import { ROUND_GRID, type Grid } from './grid';
+import { withoutHop } from './legs';
 import { findRoute, type Direction, type Route } from './route';
+import { walk } from './sim';
 
 /** The route is recomputed, when the player strays from it, at most this many times per second... */
 export const REPLANS_PER_SECOND = 6;
@@ -11,6 +13,15 @@ export const REPLAN_INTERVAL = 1 / REPLANS_PER_SECOND;
 /** Longest uninterrupted `wait`; after it the bot goes on for `SUPPRESS_WAIT_SECONDS`. */
 export const MAX_WAIT_SECONDS = 2;
 export const SUPPRESS_WAIT_SECONDS = 1.5;
+/** Seconds the player is thought to go on in its direction before it can react to a new word. */
+const REACTION_GUESS = 0.35;
+
+/** Where the player will be when it can react to a new word: the route starts from there. */
+function predictedStart(state: GameState, memory: BotMemory, caller: CallerMemory | null): { x: number; y: number } {
+  const word = caller?.word ?? null;
+  const here = { x: state.x, y: state.y };
+  return word === null || memory.waiting ? here : walk(here, word, REACTION_GUESS);
+}
 
 /** Everything the bot remembers between two steps. Passed in and returned, never global. */
 export interface BotMemory {
@@ -75,7 +86,9 @@ export function botStep(
   const mustReplan = route === null || targetTaken;
   const strayed = advice === null || advice.offRoute;
   if (mustReplan || (strayed && sinceReplan >= REPLAN_INTERVAL - 1e-9)) {
-    route = findRoute(grid, state.x, state.y, state.cores);
+    const from = predictedStart(state, memory, caller);
+    route = findRoute(grid, from.x, from.y, state.cores);
+    if (route !== null) route = { ...route, legs: withoutHop(route.legs, from) };
     sinceReplan = 0;
     replans += 1;
     caller = route === null ? null : rerouteCaller(caller, route);

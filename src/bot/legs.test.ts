@@ -25,9 +25,10 @@ import {
   type CallWord,
   type CallerMemory,
 } from './caller';
-import { ROUND_GRID } from './grid';
-import { CORNER_ZONE, MIN_LEG, legUnit, segmentClear, type Leg } from './legs';
+import { ROUND_GRID, cellCenter, isSwept } from './grid';
+import { CORNER_ZONE, MIN_LEG, legTurnSucceeds, legUnit, segmentClear, withoutHop, type Leg } from './legs';
 import { findRoute, type Direction, type Route } from './route';
+import { oppositeOf } from './legs';
 
 const DT = 1 / 60;
 const NONE = [false, false, false];
@@ -98,6 +99,104 @@ import { buildLegs } from './legs';
 function buildLegsFor(cells: number[]): readonly Leg[] {
   return buildLegs(ROUND_GRID, cells);
 }
+
+/** Routes from 200 free cells spread over the map to each of the three cores. */
+function manyRoutes(): Route[] {
+  const free: number[] = [];
+  ROUND_GRID.free.forEach((value, i) => {
+    if (value === 1) free.push(i);
+  });
+  const stride = Math.floor(free.length / 200);
+  const routes: Route[] = [];
+  for (let k = 0; k < 200; k++) {
+    const c = cellCenter(ROUND_GRID, free[k * stride] ?? 0);
+    for (let core = 0; core < 3; core++) {
+      const route = findRoute(ROUND_GRID, c.x, c.y, [0, 1, 2].map((i) => i !== core));
+      if (route !== null) routes.push(route);
+    }
+  }
+  return routes;
+}
+
+describe('routes off the drone lanes', () => {
+  const routes = manyRoutes();
+
+  it('are found from every start', () => {
+    expect(routes.length).toBeGreaterThan(550);
+  });
+
+  it('have no leg longer than 100 units with more than a quarter of it in swept cells, unless it starts inside', () => {
+    for (const route of routes) {
+      for (const leg of route.legs) {
+        if (leg.length <= 100 || isSwept(ROUND_GRID, leg.from.x, leg.from.y)) continue;
+        let swept = 0;
+        const n = Math.ceil(leg.length / 4);
+        for (let i = 0; i <= n; i++) {
+          if (isSwept(ROUND_GRID, leg.from.x + ((leg.to.x - leg.from.x) * i) / n, leg.from.y + ((leg.to.y - leg.from.y) * i) / n)) swept++;
+        }
+        expect(swept / (n + 1)).toBeLessThanOrEqual(0.25);
+      }
+    }
+  });
+
+  it('make every open turn work with the player 24 units off, unless it is marked narrow', () => {
+    for (const route of routes) {
+      route.legs.forEach((leg, i) => {
+        const next = route.legs[i + 1];
+        if (next === undefined || next.dir === leg.dir || leg.narrow === true || leg.overrun !== undefined) return;
+        expect(legTurnSucceeds(leg, next)).toBe(true);
+      });
+    }
+  });
+
+  it('have no spur: two consecutive legs going opposite ways', () => {
+    for (const route of routes) {
+      route.legs.forEach((leg, i) => {
+        const next = route.legs[i + 1];
+        if (next !== undefined) expect(next.dir).not.toBe(oppositeOf(leg.dir));
+      });
+    }
+  });
+
+  it('end within 14 units of the center of the core', () => {
+    for (const route of routes) {
+      const last = route.legs[route.legs.length - 1];
+      const core = ROUND_MAP.cores[route.core];
+      if (last === undefined || core === undefined) continue;
+      expect(Math.hypot(last.to.x - core.x, last.to.y - core.y)).toBeLessThanOrEqual(14);
+    }
+  });
+
+  it('let the leg after a wall leg be walked from the stopping point', () => {
+    let walls = 0;
+    for (const route of routes) {
+      route.legs.forEach((leg, i) => {
+        const next = route.legs[i + 1];
+        if (leg.overrun === undefined || next === undefined) return;
+        walls++;
+        const u = unit(leg.dir);
+        const stop = { x: leg.to.x + u.x * leg.overrun, y: leg.to.y + u.y * leg.overrun };
+        const v = unit(next.dir);
+        const reach = Math.min(next.length, 100);
+        expect(segmentClear(stop, { x: stop.x + v.x * reach, y: stop.y + v.y * reach }, ROUND_MAP, 0)).toBe(true);
+      });
+    }
+    expect(walls).toBeGreaterThan(0);
+  });
+
+  it('drop a short first leg that only lines the player up', () => {
+    const route = routeFrom(80, 80);
+    const first = route.legs[0];
+    const second = route.legs[1];
+    if (first === undefined || second === undefined) throw new Error('no legs');
+    const hop: Leg = { ...first, length: 40 };
+    const there = { x: second.from.x, y: second.from.y + 10 };
+    const legs = withoutHop([hop, second, ...route.legs.slice(2)], there);
+    expect(legs.length).toBe(route.legs.length - 1);
+    expect(legs[0]?.from).toEqual(there);
+    expect(withoutHop(route.legs, there)).toBe(route.legs.length > 0 && first.length >= 100 ? route.legs : withoutHop(route.legs, there));
+  });
+});
 
 describe('caller words', () => {
   it('say the next direction when the player enters the zone of the corner', () => {

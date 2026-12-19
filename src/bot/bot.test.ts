@@ -13,9 +13,11 @@ import {
 import { botStep, createBotMemory, REPLANS_PER_SECOND } from './bot';
 import { advise, type CallWord } from './caller';
 import { ROUND_GRID, cellCenter, cellIndexAt } from './grid';
-import { DRONE_RANGE, WALL_RANGE, findRoute, heading, stepDirection } from './route';
+import { WALL_RANGE, findRoute, heading, stepDirection } from './route';
 
 const DT = 1 / 60;
+/** Beyond this distance from a patrol line the route has no reason to leave the middle of a corridor. */
+const DRONE_NEAR = 200;
 const NONE = [false, false, false];
 
 function withPlayer(x: number, y: number, cores: boolean[] = [false, false, false]): GameState {
@@ -122,7 +124,7 @@ describe('route', () => {
         }
         const mine = grid.wallDistance[cell] ?? 0;
         // Near a drone's patrol the route may leave the middle on purpose.
-        const awayFromDrones = (grid.droneDistance[cell] ?? Infinity) > DRONE_RANGE;
+        const awayFromDrones = (grid.droneDistance[cell] ?? Infinity) > DRONE_NEAR;
         if (best > PLAYER_SIZE && awayFromDrones) {
           checked++;
           expect(mine).toBeGreaterThanOrEqual(Math.min(best, WALL_RANGE) * 0.8);
