@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   INVULNERABILITY_SECONDS,
-  MAP_HEIGHT,
-  MAP_WIDTH,
   LEVELS,
   isLevelId,
   mapFor,
@@ -13,9 +11,9 @@ import {
 } from '../game';
 
 /** Versioned channel name: bump the suffix when the message format changes. */
-export const CHANNEL_NAME = 'shotcaller-v1';
+export const CHANNEL_NAME = 'shotcaller-v2';
 /** Protocol version carried by every message. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 /** Game steps (of 1/60 s) between two snapshots: 30 snapshots per second. */
 export const SNAPSHOT_EVERY_STEPS = 2;
 /** Milliseconds without snapshots after which the coach shows "waiting". */
@@ -25,6 +23,19 @@ const MAX_ID_LENGTH = 64;
 const MAX_COUNTER = 1_000_000;
 const MAX_SEQ = Number.MAX_SAFE_INTEGER;
 
+/** The state as it travels: the map is not sent, the coach rebuilds it from level and seed. */
+export type WireState = Omit<GameState, 'map'>;
+
+/** A snapshot as the player window sends it. */
+export interface WireSnapshotMessage {
+  readonly type: 'snapshot';
+  readonly version: typeof PROTOCOL_VERSION;
+  readonly sender: string;
+  readonly seq: number;
+  readonly state: WireState;
+}
+
+/** A snapshot as the coach receives it, with the map rebuilt. */
 export interface SnapshotMessage {
   readonly type: 'snapshot';
   readonly version: typeof PROTOCOL_VERSION;
@@ -42,6 +53,13 @@ export interface RequestMessage {
 }
 
 export type SyncMessage = SnapshotMessage | RequestMessage;
+
+/** The state without its map, ready to be sent. */
+export function toWireState(state: GameState): WireState {
+  const { map: _map, ...wire } = state;
+  void _map;
+  return wire;
+}
 
 type Obj = Record<string, unknown>;
 
@@ -73,7 +91,7 @@ function parseDrones(value: unknown, map: GameMap): readonly Drone[] | null {
     const path = map.dronePaths[i];
     if (path === undefined || !isObject(item)) return null;
     const { x, y, target } = item;
-    if (!inRange(x, 0, MAP_WIDTH) || !inRange(y, 0, MAP_HEIGHT)) return null;
+    if (!inRange(x, 0, map.width) || !inRange(y, 0, map.height)) return null;
     if (!isInt(target, 0, path.length - 1)) return null;
     drones.push({ x, y, target });
   }
@@ -97,9 +115,9 @@ export function parseState(value: unknown): GameState | null {
   if (!isPhase(phase)) return null;
   if (!isLevelId(level) || !isInt(seed, 0, 0xffffffff)) return null;
   const map = mapFor(level, seed);
-  if (!inRange(x, 0, MAP_WIDTH) || !inRange(y, 0, MAP_HEIGHT)) return null;
+  if (!inRange(x, 0, map.width) || !inRange(y, 0, map.height)) return null;
   if (!inRange(timeLeft, 0, LEVELS[level].roundSeconds)) return null;
-  if (!isInt(hits, 0, MAX_COUNTER)) return null;
+  if (!isInt(hits, 0, Math.min(MAX_COUNTER, LEVELS[level].maxHits))) return null;
   if (!inRange(invulnerableLeft, 0, INVULNERABILITY_SECONDS)) return null;
   if (!isInt(score, 0, MAX_COUNTER * 100)) return null;
   if (!inRange(phaseTime, 0, Number.MAX_VALUE)) return null;

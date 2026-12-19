@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { GameState } from '../game';
-import { PROTOCOL_VERSION, SNAPSHOT_EVERY_STEPS, parseMessage } from './protocol';
+import { PROTOCOL_VERSION, SNAPSHOT_EVERY_STEPS, parseMessage, toWireState, type WireSnapshotMessage } from './protocol';
 import type { Transport } from './transport';
 
 export interface PlayerLink {
@@ -17,7 +17,8 @@ export function createPlayerLink(transport: Transport, id: string): PlayerLink {
   let latest: GameState | null = null;
 
   const send = (state: GameState): void => {
-    transport.post({ type: 'snapshot', version: PROTOCOL_VERSION, sender: id, seq, state });
+    const message: WireSnapshotMessage = { type: 'snapshot', version: PROTOCOL_VERSION, sender: id, seq, state: toWireState(state) };
+    transport.post(message);
     seq += 1;
   };
 
