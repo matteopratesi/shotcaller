@@ -33,6 +33,11 @@ export function startRound(): GameState {
   return freshRound('playing');
 }
 
+/** Moves a finished round to the naming screen, keeping its results. It never leaves by itself. */
+export function enterNaming(state: GameState): GameState {
+  return { ...state, phase: 'naming', phaseTime: 0, released: false };
+}
+
 export function coresTaken(state: GameState): number {
   return state.cores.filter(Boolean).length;
 }

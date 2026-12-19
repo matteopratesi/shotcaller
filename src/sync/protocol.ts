@@ -60,7 +60,7 @@ function isId(value: unknown): value is string {
 }
 
 function isPhase(value: unknown): value is Phase {
-  return value === 'title' || value === 'playing' || value === 'end';
+  return value === 'title' || value === 'playing' || value === 'end' || value === 'naming';
 }
 
 function parseDrones(value: unknown): readonly Drone[] | null {
