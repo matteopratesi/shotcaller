@@ -205,7 +205,7 @@ export function simulate(
   const late: Late = { index: context.index, seconds: context.firstTurnLate ?? 0 };
   let gaps: number[] = [];
   /** Looks at the sample, and at the game steps since the previous one, where a touch could hide. */
-  const look = (from: Vec | null, since: number): void => {
+  const look = (from: Vec | null, since: number, dir: Direction | null): void => {
     const counted = time >= immune - 1e-9;
     const dt = time - since;
     const reach = (PLAYER_SPEED + DRONE_SPEED) * dt;
@@ -218,8 +218,8 @@ export function simulate(
       if (from !== null && before !== undefined && dt > GAME_STEP + 1e-9 && Math.min(before, gap) < Math.max(margin, minGap) + reach) {
         for (let t = since + GAME_STEP; t < time - 1e-9; t += GAME_STEP) {
           if (t < immune - 1e-9) continue;
-          const f = (t - since) / dt;
-          const between = gapTo({ x: from.x + (p.x - from.x) * f, y: from.y + (p.y - from.y) * f }, timeline.at(i, t));
+          const where = dir === null ? from : walk(from, dir, t - since);
+          const between = gapTo(where, timeline.at(i, t));
           if (between < minGap) minGap = between;
           if (between < margin && t < hitAt) hitAt = t;
         }
@@ -229,7 +229,7 @@ export function simulate(
     }
     gaps = now;
   };
-  look(null, 0);
+  look(null, 0, null);
   for (const act of acts) {
     let left = act.seconds;
     while (left > 1e-9) {
@@ -246,7 +246,7 @@ export function simulate(
       }
       time += dt;
       left -= dt;
-      look(before, since);
+      look(before, since, dir);
     }
   }
   return { hitAt, minGap, end: p };

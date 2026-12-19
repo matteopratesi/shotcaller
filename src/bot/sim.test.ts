@@ -109,4 +109,16 @@ describe('simulate', () => {
     expect(result.hitAt).toBeLessThan(0.05);
     expect(result.minGap).toBeLessThan(0);
   });
+
+  it('walks the samples between steps against the walls', () => {
+    // The wall stops the player at x = 666: at 1/60 s the game gives 668, a straight line 670.
+    const state: GameState = {
+      ...startRound(),
+      x: 672,
+      y: 707.8,
+      drones: startRound().drones.map((d, i) => (i === 0 ? { x: 690, y: 743.5, target: 0 } : { x: -5000, y: -5000, target: d.target })),
+    };
+    const result = simulate({ x: state.x, y: state.y }, [holdAct('left', 0.05)], { legs: [], index: 0 }, droneTimeline(state), 0);
+    expect(result.hitAt).toBe(Infinity);
+  });
 });
