@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { EMPTY_HOLD, botStep, createBotMemory, holdWord, type BotMemory, type WordHold } from './bot';
+import { EMPTY_HOLD, botStep, createBotMemory, type BotMemory, type WordHold } from './bot';
 import { advanceDemo, createDemo, type Demo } from './demo';
 import { createState, step, type GameState } from './game';
 import { createKeyboardInput } from './input/keyboard';
@@ -48,7 +48,8 @@ function openTransport(): Transport | null {
 
 const windowId = createWindowId();
 const keyboard = role === 'coach' ? null : createKeyboardInput();
-const playerTransport = role === 'player' ? openTransport() : null;
+// The accelerated soak run stays off the channel: a coach window must keep following the real game.
+const playerTransport = role === 'player' && !soak ? openTransport() : null;
 const playerLink: PlayerLink | null =
   playerTransport === null ? null : createPlayerLink(playerTransport, windowId);
 const coachTransport = role === 'coach' ? openTransport() : null;
@@ -106,7 +107,7 @@ function advance(): void {
     if (before === 'playing' && state.phase === 'end') gamesPlayed += 1;
     if (role === 'solo') {
       if (demo.active) {
-        wordHold = state.phase === 'playing' ? holdWord(wordHold, frame.advice, STEP_SECONDS) : EMPTY_HOLD;
+        wordHold = state.phase === 'playing' ? demo.memory.hold : EMPTY_HOLD;
       } else {
         // The caller needs to know what the player reads and since when: it keeps the word on screen.
         const bot = botStep(soloMemory, state, STEP_SECONDS);

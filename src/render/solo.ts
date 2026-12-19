@@ -7,7 +7,9 @@ import { inBand } from './split';
 
 /** Share of the window width taken by the solo panel. */
 export const PANEL_SHARE = 0.22;
-/** The panel is never narrower than this, in CSS pixels. */
+/** The panel never takes more than this share of the width: the map stays visible in a narrow window. */
+export const PANEL_MAX_SHARE = 0.5;
+/** The panel is never narrower than this, in CSS pixels (unless that is over half the width). */
 export const PANEL_MIN_CSS_PX = 220;
 const TEXT_MAX_SHARE = 0.9;
 const LONGEST_WORD = 'RIGHT';
@@ -45,7 +47,7 @@ export type Measure = (value: string, size: number) => number;
  * fixed panel on the right, and sizes the panel's text so every line fits its width.
  */
 export function soloLayout(w: number, h: number, dpr: number, measure: Measure): SoloLayout {
-  const panelWidth = Math.min(w, Math.max(w * PANEL_SHARE, PANEL_MIN_CSS_PX * dpr));
+  const panelWidth = Math.min(w * PANEL_MAX_SHARE, Math.max(w * PANEL_SHARE, PANEL_MIN_CSS_PX * dpr));
   const mapWidth = w - panelWidth;
   const room = panelWidth * TEXT_MAX_SHARE;
   const fit = (value: string, size: number): number => {

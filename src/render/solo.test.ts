@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 import { DEMO_PROMPT } from './caller';
-import { PANEL_MIN_CSS_PX, PANEL_SHARE, soloLayout } from './solo';
+import { PANEL_MAX_SHARE, PANEL_MIN_CSS_PX, PANEL_SHARE, soloLayout } from './solo';
 
 /** Fake measure: every character is 0.6 em wide. */
 const measure = (value: string, size: number): number => value.length * size * 0.6;
@@ -12,6 +12,7 @@ const SIZES: ReadonlyArray<readonly [string, number, number, number]> = [
   ['narrow', 320, 900, 1],
   ['almost square', 800, 760, 1],
   ['small hidpi', 700, 500, 2],
+  ['very narrow', 300, 600, 1],
 ];
 
 describe('soloLayout', () => {
@@ -27,9 +28,11 @@ describe('soloLayout', () => {
         expect(layout.panel.height).toBe(h);
       });
 
-      it('keeps the panel at 22% of the width and at least 220 CSS px', () => {
-        expect(layout.panel.width).toBeGreaterThanOrEqual(PANEL_MIN_CSS_PX * dpr - 1e-9);
-        expect(layout.panel.width).toBeGreaterThanOrEqual(Math.min(w, w * PANEL_SHARE) - 1e-9);
+      it('keeps the panel at 22% of the width and at least 220 CSS px, but never over half the width', () => {
+        expect(layout.panel.width).toBeGreaterThanOrEqual(Math.min(PANEL_MIN_CSS_PX * dpr, w * PANEL_MAX_SHARE) - 1e-9);
+        expect(layout.panel.width).toBeGreaterThanOrEqual(w * PANEL_SHARE - 1e-9);
+        expect(layout.panel.width).toBeLessThanOrEqual(w * PANEL_MAX_SHARE + 1e-9);
+        expect(layout.map.width).toBeGreaterThanOrEqual(w / 2 - 1e-9);
       });
 
       it('fits every text in the panel width', () => {
