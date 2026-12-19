@@ -76,7 +76,7 @@ const playerLink: PlayerLink | null =
 const coachTransport = role === 'coach' ? openTransport() : null;
 const coachLink: CoachLink | null =
   coachTransport === null ? null : createCoachLink(coachTransport, windowId, () => performance.now());
-const coachButton = role === 'player' ? createCoachButton() : null;
+const coachButton = role === 'player' && !soak ? createCoachButton() : null;
 // Split mode feeds the coach logic from the local state, with no channel involved.
 const localTracker = role === 'split' ? createCoachTracker() : null;
 
