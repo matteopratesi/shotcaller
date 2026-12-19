@@ -5,7 +5,7 @@ import {
   type GameState,
   type Vec,
 } from '../game';
-import { DARK, drawEnd, drawLevelName, drawPlayer, drawWorld, fitView, text, type View } from './draw';
+import { DARK, drawEnd, drawHudBand, drawPlayer, drawWorld, fitView, hudBand, text, type View } from './draw';
 import { drawNotice } from './notice';
 
 export const COACH_TITLE = 'Coach screen. You see everything. Guide the player with your voice.';
@@ -62,11 +62,10 @@ function drawLightOutline(c: CanvasRenderingContext2D, state: GameState, view: V
 }
 
 function drawCoachHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
-  const u = Math.min(w, h * 1.6) / 100;
-  text(c, String(Math.ceil(state.timeLeft)), w / 2, u * 4, u * 6, '#ffffff', 'bold');
-  drawLevelName(c, state, w / 2, u * 9.5, u * 2);
-  text(c, `Cores ${coresTaken(state)}/${state.cores.length}`, w * 0.2, u * 4, u * 3, '#4dffd0', 'bold');
-  text(c, `Score ${state.score}`, w * 0.8, u * 4, u * 3, '#ffd34d', 'bold');
+  drawHudBand(c, state, w, h, [
+    { value: `Cores ${coresTaken(state)}/${state.cores.length}`, color: '#4dffd0' },
+    { value: `Score ${state.score}`, color: '#ffd34d' },
+  ]);
 }
 
 /**
@@ -101,7 +100,7 @@ export function renderCoach(
     text(c, COACH_NAMING, w / 2, h * 0.82, u * 3, '#4dffd0', 'bold');
     return;
   }
-  const view = fitView(state.map, w, h);
+  const view = fitView(state.map, w, h, hudBand(h));
   drawWorld(c, state, view);
   drawDronePaths(c, state, view);
   drawTrail(c, trail, view);

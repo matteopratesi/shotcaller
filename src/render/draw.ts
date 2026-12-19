@@ -21,10 +21,35 @@ export interface View {
   readonly oy: number;
 }
 
-/** Fits the whole map into the canvas, keeping its aspect ratio. */
-export function fitView(map: GameMap, w: number, h: number): View {
-  const scale = Math.min(w / map.width, h / map.height);
-  return { scale, ox: (w - map.width * scale) / 2, oy: (h - map.height * scale) / 2 };
+/** Share of the view height taken by the HUD band at the top. */
+export const HUD_BAND_SHARE = 0.09;
+
+/** Height of the HUD band for a view of height `h`. */
+export function hudBand(h: number): number {
+  return h * HUD_BAND_SHARE;
+}
+
+/**
+ * Fits the whole map into the canvas below a band of height `top`, keeping its aspect ratio and
+ * centering it in the space that is left.
+ */
+export function fitView(map: GameMap, w: number, h: number, top = 0): View {
+  const room = h - top;
+  const scale = Math.min(w / map.width, room / map.height);
+  return { scale, ox: (w - map.width * scale) / 2, oy: top + (room - map.height * scale) / 2 };
+}
+
+/** Where the HUD text goes inside the band, and how big. Every line sits inside `[0, band]`. */
+export function hudLayout(w: number, h: number): {
+  readonly band: number;
+  readonly y: number;
+  readonly time: number;
+  readonly side: number;
+  readonly margin: number;
+  readonly sideWidth: number;
+} {
+  const band = hudBand(h);
+  return { band, y: band / 2, time: band * 0.7, side: band * 0.42, margin: w * 0.02, sideWidth: w * 0.37 };
 }
 
 export function text(
@@ -145,11 +170,56 @@ export function drawLevelName(c: CanvasRenderingContext2D, state: GameState, x: 
   text(c, LEVELS[state.level].label, x, y, size, levelColor(state), 'bold');
 }
 
+export interface HudSegment {
+  readonly value: string;
+  readonly color: string;
+}
+
+/** Draws `parts` in a row from `x` (left) or ending at `x` (right), shrunk to fit `maxWidth`. */
+function hudRow(
+  c: CanvasRenderingContext2D,
+  parts: readonly HudSegment[],
+  x: number,
+  y: number,
+  size: number,
+  maxWidth: number,
+  align: 'left' | 'right',
+): void {
+  const gap = size * 0.6;
+  const measure = (px: number): number => {
+    c.font = `bold ${px}px ${FONT}`;
+    return parts.reduce((sum, p, i) => sum + c.measureText(p.value).width + (i > 0 ? px * 0.6 : 0), 0);
+  };
+  const natural = measure(size);
+  const fitted = natural > maxWidth ? (size * maxWidth) / natural : size;
+  c.font = `bold ${fitted}px ${FONT}`;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  let cursor = align === 'left' ? x : x - measure(fitted);
+  parts.forEach((p, i) => {
+    if (i > 0) cursor += gap * (fitted / size);
+    c.fillStyle = p.color;
+    c.fillText(p.value, cursor, y);
+    cursor += c.measureText(p.value).width;
+  });
+}
+
+/** The HUD, on one row inside the band: cores on the left, time in the middle, level name on the right. */
+export function drawHudBand(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  w: number,
+  h: number,
+  left: readonly HudSegment[],
+): void {
+  const l = hudLayout(w, h);
+  text(c, String(Math.ceil(state.timeLeft)), w / 2, l.y, l.time, '#ffffff', 'bold');
+  hudRow(c, left, l.margin, l.y, l.side, l.sideWidth, 'left');
+  hudRow(c, [{ value: LEVELS[state.level].label, color: levelColor(state) }], w - l.margin, l.y, l.side, l.sideWidth, 'right');
+}
+
 function drawHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
-  const u = Math.min(w, h * 1.6) / 100;
-  text(c, String(Math.ceil(state.timeLeft)), w / 2, u * 4, u * 6, '#ffffff', 'bold');
-  drawLevelName(c, state, w / 2, u * 13, u * 2);
-  text(c, `${coresTaken(state)}/${state.cores.length}`, w / 2, u * 9.5, u * 3, '#4dffd0', 'bold');
+  drawHudBand(c, state, w, h, [{ value: `${coresTaken(state)}/${state.cores.length}`, color: '#4dffd0' }]);
 }
 
 /** Draws the whole frame for the current state. Pure with respect to the game state. */
@@ -171,7 +241,7 @@ export function render(
     drawEnd(c, state, w, h, state.phase === 'end', solo);
     return;
   }
-  const view = fitView(state.map, w, h);
+  const view = fitView(state.map, w, h, hudBand(h));
   drawWorld(c, state, view);
   drawDarkness(c, state, view, w, h);
   drawPlayer(c, state, view);
