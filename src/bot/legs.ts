@@ -5,8 +5,6 @@ import type { Direction } from './route';
 
 /** A leg shorter than this has no word of its own: it is joined to a neighbor when it can be. */
 export const MIN_LEG = 80;
-/** The word changes when the player gets this close to the end of a leg, or passes it. */
-export const CORNER_ZONE = 60;
 /** The player is off the route when it is further than this from the legs. */
 export const OFF_ROUTE_DISTANCE = 100;
 /** Extra room kept around the player square when a leg is checked against the walls. */
@@ -168,6 +166,7 @@ function squareCorners(points: Vec[], grid: Grid, map: GameMap): Vec[] {
       const corner: Vec = horizontal ? { x: p0.x, y: p3.y } : { x: p3.x, y: p0.y };
       if (isSwept(grid, corner.x, corner.y)) continue;
       if (!segmentClear(p0, corner, map) || !segmentClear(corner, p3, map)) continue;
+      if (!sweptOk(grid, p0, corner) || !sweptOk(grid, corner, p3)) continue;
       const candidate = tidy([...current.slice(0, i + 1), corner, ...current.slice(i + 3)]);
       const short = shortLegs(candidate);
       if (short < shortNow || (short === shortNow && candidate.length < countNow)) {

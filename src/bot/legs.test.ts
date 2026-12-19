@@ -124,6 +124,34 @@ function manyRoutes(): Route[] {
   return routes;
 }
 
+describe('squared corners and drone lanes', () => {
+  /** Right 15 cells, down 20, right 15, in an open map: squaring the corners gives down, then right. */
+  function staircase(map: typeof ROUND_MAP): readonly Leg[] {
+    const grid = buildGrid(map);
+    const cells: number[] = [];
+    for (let col = 10; col <= 25; col++) cells.push(10 * grid.cols + col);
+    for (let row = 11; row <= 30; row++) cells.push(row * grid.cols + 25);
+    for (let col = 26; col <= 40; col++) cells.push(30 * grid.cols + col);
+    return buildLegs(grid, cells, map);
+  }
+  const open = { ...ROUND_MAP, walls: [], dronePaths: [] };
+
+  it('squares a corner when the new legs are clear', () => {
+    expect(staircase(open)).toHaveLength(2);
+  });
+
+  it('does not square a corner that puts a long leg inside a drone lane', () => {
+    const lane = [
+      { x: 5, y: 205 },
+      { x: 155, y: 205 },
+    ];
+    const legs = staircase({ ...open, dronePaths: [lane] });
+    expect(legs.length).toBeGreaterThan(2);
+    // The squared corner would have a vertical leg down the column of the first cell.
+    expect(legs.some((leg) => leg.dir === 'down' && Math.abs(leg.from.x - 105) < 1 && leg.length > 100)).toBe(false);
+  });
+});
+
 describe('routes off the drone lanes', () => {
   const routes = manyRoutes();
 
