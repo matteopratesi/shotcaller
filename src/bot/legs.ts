@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { PLAYER_SIZE, ROUND_MAP, squareOverlapsRect, type GameMap, type Vec } from '../game';
+import { PLAYER_SIZE, squareOverlapsRect, type GameMap, type Vec } from '../game';
 import { cellCenter, cellIndexAt, isSwept, type Grid } from './grid';
 import type { Direction } from './route';
 
 /** A leg shorter than this has no word of its own: it is joined to a neighbor when it can be. */
 export const MIN_LEG = 80;
-/** The word changes when the player gets this close to the end of a leg, or passes it. */
-export const CORNER_ZONE = 60;
 /** The player is off the route when it is further than this from the legs. */
 export const OFF_ROUTE_DISTANCE = 100;
 /** Extra room kept around the player square when a leg is checked against the walls. */
@@ -60,7 +58,7 @@ function squareFree(map: GameMap, x: number, y: number, margin: number): boolean
 }
 
 /** True when the player square can slide straight from `a` to `b` without touching a wall. */
-export function segmentClear(a: Vec, b: Vec, map: GameMap = ROUND_MAP, margin: number = LEG_MARGIN): boolean {
+export function segmentClear(a: Vec, b: Vec, map: GameMap, margin: number = LEG_MARGIN): boolean {
   if (Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.y - b.y) < 1e-9) return alignedClear(a, b, map, margin);
   const half = PLAYER_SIZE / 2;
   if (a.x < half || a.x > map.width - half || a.y < half || a.y > map.height - half) return false;
@@ -168,6 +166,7 @@ function squareCorners(points: Vec[], grid: Grid, map: GameMap): Vec[] {
       const corner: Vec = horizontal ? { x: p0.x, y: p3.y } : { x: p3.x, y: p0.y };
       if (isSwept(grid, corner.x, corner.y)) continue;
       if (!segmentClear(p0, corner, map) || !segmentClear(corner, p3, map)) continue;
+      if (!sweptOk(grid, p0, corner) || !sweptOk(grid, corner, p3)) continue;
       const candidate = tidy([...current.slice(0, i + 1), corner, ...current.slice(i + 3)]);
       const short = shortLegs(candidate);
       if (short < shortNow || (short === shortNow && candidate.length < countNow)) {
@@ -184,6 +183,8 @@ function squareCorners(points: Vec[], grid: Grid, map: GameMap): Vec[] {
 export const MAX_SKEW = 50;
 /** The last leg ends on a core, a small target: it drifts at most this much. */
 export const MAX_FINAL_SKEW = 20;
+/** A first hop is dropped when the player is up to this far aside, if the second leg is not the last. */
+export const HOP_SKEW = 100;
 /** The same drift as a share of the leg length. */
 const SKEW_RATIO = 0.3;
 
@@ -277,7 +278,7 @@ function turnSucceeds(a: Vec, b: Vec, c: Vec, map: GameMap, error: number = TURN
 }
 
 /** True when the turn from `leg` to `next` works with the player `error` units off. */
-export function legTurnSucceeds(leg: Leg, next: Leg, map: GameMap = ROUND_MAP, error: number = TURN_ERROR): boolean {
+export function legTurnSucceeds(leg: Leg, next: Leg, map: GameMap, error: number = TURN_ERROR): boolean {
   return turnSucceeds(leg.from, leg.to, next.to, map, error);
 }
 
@@ -348,14 +349,14 @@ function removeSpurs(points: Vec[], map: GameMap): void {
  * Drops a first leg shorter than `HOP_MAX` that only lines the player up, when the second leg can
  * be walked from where the player is. The second leg then starts at the player.
  */
-export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap = ROUND_MAP): readonly Leg[] {
+export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap): readonly Leg[] {
   const first = legs[0];
   const second = legs[1];
   if (first === undefined || second === undefined || first.length >= HOP_MAX) return legs;
   const u = UNIT[second.dir];
   const lastLeg = legs[legs.length - 1] === second;
   if (wordOf(p, second.to) !== second.dir || lengthOf(p, second.to) < 1) return legs;
-  if (!skewOk(p, second.to, lastLeg ? MAX_FINAL_SKEW : MAX_SKEW)) return legs;
+  if (!skewOk(p, second.to, lastLeg ? MAX_FINAL_SKEW : HOP_SKEW)) return legs;
   const reach = axisLength(p, second.to);
   if (!segmentClear(p, { x: p.x + u.x * reach, y: p.y + u.y * reach }, map, 0)) return legs;
   if (!segmentClear(p, second.to, map, 0)) return legs;
@@ -368,7 +369,7 @@ export function withoutHop(legs: readonly Leg[], p: Vec, map: GameMap = ROUND_MA
  * touching a wall, and its drift from the axis of its word stays small. A leg shorter than
  * `MIN_LEG` is then joined to a neighbor when the joined leg is still straight and clear.
  */
-export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap = ROUND_MAP): Leg[] {
+export function buildLegs(grid: Grid, cells: readonly number[], map: GameMap): Leg[] {
   const centers = squareCorners(cells.map((cell) => cellCenter(grid, cell)), grid, map);
   const points: Vec[] = [];
   let i = 0;

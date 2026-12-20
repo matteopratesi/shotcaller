@@ -3,15 +3,19 @@ import {
   CORE_RADIUS,
   DRONE_RADIUS,
   END_LOCK_SECONDS,
-  LIGHT_RADIUS,
+  LEVELS,
+  LEVEL_IDS,
   PLAYER_SIZE,
-  ROUND_MAP,
+  SELECT_SECONDS,
   coresTaken,
+  type GameMap,
   type GameState,
 } from '../game';
 
 export const DARK = '#0b0d12';
 const FONT = 'system-ui, sans-serif';
+const DRONE_COLOR = '#ff4d5e';
+const SECONDARY_COLOR = '#8a91a5';
 
 export interface View {
   readonly scale: number;
@@ -19,10 +23,35 @@ export interface View {
   readonly oy: number;
 }
 
-/** Fits the whole map into the canvas, keeping its aspect ratio. */
-export function fitView(w: number, h: number): View {
-  const scale = Math.min(w / ROUND_MAP.width, h / ROUND_MAP.height);
-  return { scale, ox: (w - ROUND_MAP.width * scale) / 2, oy: (h - ROUND_MAP.height * scale) / 2 };
+/** Share of the view height taken by the HUD band at the top. */
+export const HUD_BAND_SHARE = 0.09;
+
+/** Height of the HUD band for a view of height `h`. */
+export function hudBand(h: number): number {
+  return h * HUD_BAND_SHARE;
+}
+
+/**
+ * Fits the whole map into the canvas below a band of height `top`, keeping its aspect ratio and
+ * centering it in the space that is left.
+ */
+export function fitView(map: GameMap, w: number, h: number, top = 0): View {
+  const room = h - top;
+  const scale = Math.min(w / map.width, room / map.height);
+  return { scale, ox: (w - map.width * scale) / 2, oy: top + (room - map.height * scale) / 2 };
+}
+
+/** Where the HUD text goes inside the band, and how big. Every line sits inside `[0, band]`. */
+export function hudLayout(w: number, h: number): {
+  readonly band: number;
+  readonly y: number;
+  readonly time: number;
+  readonly side: number;
+  readonly margin: number;
+  readonly sideWidth: number;
+} {
+  const band = hudBand(h);
+  return { band, y: band / 2, time: band * 0.7, side: band * 0.42, margin: w * 0.02, sideWidth: w * 0.37 };
 }
 
 export function text(
@@ -56,6 +85,47 @@ function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: bool
   text(c, 'Press an arrow key to start', w / 2, h * 0.67, u * 2.4, '#8a91a5');
 }
 
+export const SELECT_HELP = '↑ ↓ level   → or ← play now';
+export const COACH_SELECT = 'The player is choosing the level';
+const CORE_COLOR = '#4dffd0';
+
+/** The number shown by the level-choice countdown, from SELECT_SECONDS down to 1. */
+export function selectCount(state: Pick<GameState, 'phaseTime'>): number {
+  return Math.min(SELECT_SECONDS, Math.max(1, Math.ceil(SELECT_SECONDS - state.phaseTime)));
+}
+
+/** The four level names in a column, the chosen one big and highlighted, with the countdown to the right. */
+export function drawSelect(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  w: number,
+  h: number,
+  coach = false,
+): void {
+  const u = Math.min(w, h * 1.6) / 100;
+  const chosen = u * (coach ? 3.6 : 5.4);
+  const other = u * (coach ? 2.2 : 3.2);
+  const top = coach ? 0.3 : 0.2;
+  const gap = coach ? 0.12 : 0.15;
+  LEVEL_IDS.forEach((id, i) => {
+    const y = h * (top + i * gap);
+    const label = LEVELS[id].label;
+    if (id !== state.level) {
+      text(c, label, w / 2, y, other, SECONDARY_COLOR, 'bold');
+      return;
+    }
+    const color = id === 'death' ? DRONE_COLOR : CORE_COLOR;
+    text(c, label, w / 2, y, chosen, color, 'bold');
+    c.font = `bold ${chosen}px ${FONT}`;
+    const half = c.measureText(label).width / 2 + chosen * 0.9;
+    text(c, '>', w / 2 - half, y, chosen, color, 'bold');
+    text(c, '<', w / 2 + half, y, chosen, color, 'bold');
+  });
+  text(c, String(selectCount(state)), w * 0.8, h * (top + gap * 1.5), u * (coach ? 12 : 22), '#ffffff', 'bold');
+  if (coach) text(c, COACH_SELECT, w / 2, h * 0.14, u * 3, CORE_COLOR, 'bold');
+  else text(c, SELECT_HELP, w / 2, h * 0.9, u * 2.4, SECONDARY_COLOR);
+}
+
 export function drawEnd(
   c: CanvasRenderingContext2D,
   state: GameState,
@@ -82,19 +152,19 @@ export function drawEnd(
 export function drawWorld(c: CanvasRenderingContext2D, state: GameState, view: View): void {
   const { scale, ox, oy } = view;
   c.fillStyle = '#1b2133';
-  c.fillRect(ox, oy, ROUND_MAP.width * scale, ROUND_MAP.height * scale);
+  c.fillRect(ox, oy, state.map.width * scale, state.map.height * scale);
   c.fillStyle = '#5b6a8f';
-  for (const wall of ROUND_MAP.walls) {
+  for (const wall of state.map.walls) {
     c.fillRect(ox + wall.x * scale, oy + wall.y * scale, wall.w * scale, wall.h * scale);
   }
-  ROUND_MAP.cores.forEach((core, i) => {
+  state.map.cores.forEach((core, i) => {
     if (state.cores[i]) return;
     c.fillStyle = '#4dffd0';
     c.beginPath();
     c.arc(ox + core.x * scale, oy + core.y * scale, CORE_RADIUS * scale, 0, Math.PI * 2);
     c.fill();
   });
-  c.fillStyle = '#ff4d5e';
+  c.fillStyle = DRONE_COLOR;
   for (const drone of state.drones) {
     c.beginPath();
     c.arc(ox + drone.x * scale, oy + drone.y * scale, DRONE_RADIUS * scale, 0, Math.PI * 2);
@@ -112,7 +182,7 @@ function drawDarkness(
 ): void {
   const cx = view.ox + state.x * view.scale;
   const cy = view.oy + state.y * view.scale;
-  const radius = LIGHT_RADIUS * view.scale;
+  const radius = LEVELS[state.level].lightRadius * view.scale;
   const gradient = c.createRadialGradient(cx, cy, radius * 0.55, cx, cy, radius);
   gradient.addColorStop(0, 'rgba(11, 13, 18, 0)');
   gradient.addColorStop(1, 'rgba(11, 13, 18, 1)');
@@ -133,10 +203,66 @@ export function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: 
   );
 }
 
+/** Colour of the level name: the colour of the drones at death mode, else the secondary text colour. */
+export function levelColor(state: Pick<GameState, 'level'>): string {
+  return state.level === 'death' ? DRONE_COLOR : SECONDARY_COLOR;
+}
+
+/** Writes the name of the level, small, centered at (x, y). */
+export function drawLevelName(c: CanvasRenderingContext2D, state: GameState, x: number, y: number, size: number): void {
+  text(c, LEVELS[state.level].label, x, y, size, levelColor(state), 'bold');
+}
+
+export interface HudSegment {
+  readonly value: string;
+  readonly color: string;
+}
+
+/** Draws `parts` in a row from `x` (left) or ending at `x` (right), shrunk to fit `maxWidth`. */
+function hudRow(
+  c: CanvasRenderingContext2D,
+  parts: readonly HudSegment[],
+  x: number,
+  y: number,
+  size: number,
+  maxWidth: number,
+  align: 'left' | 'right',
+): void {
+  const gap = size * 0.6;
+  const measure = (px: number): number => {
+    c.font = `bold ${px}px ${FONT}`;
+    return parts.reduce((sum, p, i) => sum + c.measureText(p.value).width + (i > 0 ? px * 0.6 : 0), 0);
+  };
+  const natural = measure(size);
+  const fitted = natural > maxWidth ? (size * maxWidth) / natural : size;
+  c.font = `bold ${fitted}px ${FONT}`;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  let cursor = align === 'left' ? x : x - measure(fitted);
+  parts.forEach((p, i) => {
+    if (i > 0) cursor += gap * (fitted / size);
+    c.fillStyle = p.color;
+    c.fillText(p.value, cursor, y);
+    cursor += c.measureText(p.value).width;
+  });
+}
+
+/** The HUD, on one row inside the band: cores on the left, time in the middle, level name on the right. */
+export function drawHudBand(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  w: number,
+  h: number,
+  left: readonly HudSegment[],
+): void {
+  const l = hudLayout(w, h);
+  text(c, String(Math.ceil(state.timeLeft)), w / 2, l.y, l.time, '#ffffff', 'bold');
+  hudRow(c, left, l.margin, l.y, l.side, l.sideWidth, 'left');
+  hudRow(c, [{ value: LEVELS[state.level].label, color: levelColor(state) }], w - l.margin, l.y, l.side, l.sideWidth, 'right');
+}
+
 function drawHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
-  const u = Math.min(w, h * 1.6) / 100;
-  text(c, String(Math.ceil(state.timeLeft)), w / 2, u * 4, u * 6, '#ffffff', 'bold');
-  text(c, `${coresTaken(state)}/${state.cores.length}`, w / 2, u * 9.5, u * 3, '#4dffd0', 'bold');
+  drawHudBand(c, state, w, h, [{ value: `${coresTaken(state)}/${state.cores.length}`, color: '#4dffd0' }]);
 }
 
 /** Draws the whole frame for the current state. Pure with respect to the game state. */
@@ -154,11 +280,15 @@ export function render(
     drawTitle(c, w, h, solo);
     return;
   }
+  if (state.phase === 'select') {
+    drawSelect(c, state, w, h);
+    return;
+  }
   if (state.phase === 'end' || state.phase === 'naming') {
     drawEnd(c, state, w, h, state.phase === 'end', solo);
     return;
   }
-  const view = fitView(w, h);
+  const view = fitView(state.map, w, h, options.hud === false ? 0 : hudBand(h));
   drawWorld(c, state, view);
   drawDarkness(c, state, view, w, h);
   drawPlayer(c, state, view);

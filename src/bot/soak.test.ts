@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { NO_INPUT, ROUND_SECONDS, coresTaken, startRound, step, type GameState } from '../game';
+import { NO_INPUT, ROUND_MAP, ROUND_SECONDS, coresTaken, startRoundOn, step, type GameState } from '../game';
 import { botStep, createBotMemory } from './bot';
 
 const DT = 1 / 60;
@@ -37,7 +37,7 @@ function hasNaN(state: GameState): boolean {
 /** Plays one whole round with the pure step. Game `index` starts after an idle delay, so games differ. */
 function playGame(index: number): GameResult {
   const started = performance.now();
-  let state = startRound();
+  let state = startRoundOn(ROUND_MAP);
   const idleSteps = Math.round(((index % 20) * 0.37) / DT);
   for (let i = 0; i < idleSteps; i++) state = step(state, NO_INPUT, DT);
 

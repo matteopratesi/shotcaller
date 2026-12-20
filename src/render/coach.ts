@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
-  LIGHT_RADIUS,
-  ROUND_MAP,
+  LEVELS,
   coresTaken,
   type GameState,
   type Vec,
 } from '../game';
-import { DARK, drawEnd, drawPlayer, drawWorld, fitView, text, type View } from './draw';
+import { DARK, drawEnd, drawHudBand, drawPlayer, drawSelect, drawWorld, fitView, hudBand, text, type View } from './draw';
 import { drawNotice } from './notice';
 
 export const COACH_TITLE = 'Coach screen. You see everything. Guide the player with your voice.';
@@ -14,12 +13,12 @@ export const COACH_NAMING = 'Type your names on the player keyboard';
 export const COACH_WAITING = 'Waiting for the player window…';
 
 /** Faint patrol routes, so the coach can warn about where drones will go. */
-function drawDronePaths(c: CanvasRenderingContext2D, view: View): void {
+function drawDronePaths(c: CanvasRenderingContext2D, state: GameState, view: View): void {
   c.save();
   c.strokeStyle = 'rgba(255, 77, 94, 0.3)';
   c.lineWidth = Math.max(1, 2 * view.scale);
   c.setLineDash([8 * view.scale, 8 * view.scale]);
-  for (const path of ROUND_MAP.dronePaths) {
+  for (const path of state.map.dronePaths) {
     const first = path[0];
     if (first === undefined) continue;
     c.beginPath();
@@ -57,16 +56,16 @@ function drawLightOutline(c: CanvasRenderingContext2D, state: GameState, view: V
   c.lineWidth = Math.max(1, 2 * view.scale);
   c.setLineDash([6 * view.scale, 6 * view.scale]);
   c.beginPath();
-  c.arc(view.ox + state.x * view.scale, view.oy + state.y * view.scale, LIGHT_RADIUS * view.scale, 0, Math.PI * 2);
+  c.arc(view.ox + state.x * view.scale, view.oy + state.y * view.scale, LEVELS[state.level].lightRadius * view.scale, 0, Math.PI * 2);
   c.stroke();
   c.restore();
 }
 
 function drawCoachHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
-  const u = Math.min(w, h * 1.6) / 100;
-  text(c, String(Math.ceil(state.timeLeft)), w / 2, u * 4, u * 6, '#ffffff', 'bold');
-  text(c, `Cores ${coresTaken(state)}/${state.cores.length}`, w * 0.2, u * 4, u * 3, '#4dffd0', 'bold');
-  text(c, `Score ${state.score}`, w * 0.8, u * 4, u * 3, '#ffd34d', 'bold');
+  drawHudBand(c, state, w, h, [
+    { value: `Cores ${coresTaken(state)}/${state.cores.length}`, color: '#4dffd0' },
+    { value: `Score ${state.score}`, color: '#ffd34d' },
+  ]);
 }
 
 /**
@@ -92,6 +91,10 @@ export function renderCoach(
     text(c, COACH_TITLE, w / 2, h * 0.55, u * 2.4, '#d7dbe6');
     return;
   }
+  if (state.phase === 'select') {
+    drawSelect(c, state, w, h, true);
+    return;
+  }
   if (state.phase === 'end') {
     drawEnd(c, state, w, h, false);
     return;
@@ -101,9 +104,9 @@ export function renderCoach(
     text(c, COACH_NAMING, w / 2, h * 0.82, u * 3, '#4dffd0', 'bold');
     return;
   }
-  const view = fitView(w, h);
+  const view = fitView(state.map, w, h, hudBand(h));
   drawWorld(c, state, view);
-  drawDronePaths(c, view);
+  drawDronePaths(c, state, view);
   drawTrail(c, trail, view);
   drawLightOutline(c, state, view);
   drawPlayer(c, state, view);

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { CORE_COUNT, ROUND_SECONDS } from '../game';
+import { CORE_COUNT, LEVELS, isLevelId, type LevelId } from '../game';
 
 export type Mode = 'duo' | 'solo';
-export type Level = 'normal';
+export type Level = LevelId;
 
 export const MODES: readonly Mode[] = ['duo', 'solo'];
-export const DEFAULT_LEVEL: Level = 'normal';
 export const MAX_NAME_LENGTH = 10;
 /** Name saved when a player skips or leaves the field empty. */
 export const SKIPPED_NAME = '???';
@@ -76,14 +75,14 @@ export function parseScore(value: unknown): Score | null {
     const { id, mode, level, player, coach, score, cores, secondsLeft, hits, day, at } = v;
     if (typeof id !== 'string' || id.length < 1 || id.length > MAX_ID_LENGTH) return null;
     if (mode !== 'duo' && mode !== 'solo') return null;
-    if (level !== 'normal') return null;
+    if (!isLevelId(level)) return null;
     if (!isValidName(player)) return null;
     if (mode === 'solo' ? coach !== '' : !isValidName(coach)) return null;
     if (typeof coach !== 'string') return null;
     if (!isInt(score, 0, MAX_SCORE)) return null;
     if (!isInt(cores, 0, CORE_COUNT)) return null;
-    if (!isInt(secondsLeft, 0, ROUND_SECONDS)) return null;
-    if (!isInt(hits, 0, MAX_HITS)) return null;
+    if (!isInt(secondsLeft, 0, LEVELS[level].roundSeconds)) return null;
+    if (!isInt(hits, 0, Math.min(MAX_HITS, LEVELS[level].maxHits))) return null;
     if (!isDay(day)) return null;
     if (!isInt(at, 0, Number.MAX_SAFE_INTEGER)) return null;
     return { id, mode, level, player, coach, score, cores, secondsLeft, hits, day, at };

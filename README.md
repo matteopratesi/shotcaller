@@ -1,7 +1,7 @@
 # Shotcaller
 
 A cooperative mini game for an esports booth: one player moves in a dark map and sees only a circle of light, while the coach sees the whole map in another window and guides by voice. *One sees. One moves. Talk.*
-Today there is one playable round with the circle of light around the player, a coach window that mirrors the game live through `BroadcastChannel`, a `split` mode that shows both views in one window, a `solo` mode where an automatic caller plays the coach, a demo that plays by itself on the title screen, and a leaderboard with names, saved in the browser and shown in a `board` window.
+Today there are four levels on a new generated map every game, with the circle of light around the player, a coach window that mirrors the game live through `BroadcastChannel`, a `split` mode that shows both views in one window, a `solo` mode where an automatic caller plays the coach, a demo that plays by itself on the title screen, and a leaderboard with names, saved in the browser and shown in a `board` window.
 
 ## Getting started
 
@@ -10,8 +10,27 @@ npm ci
 npm run dev
 ```
 
-Press an arrow key on the title screen to start. Move with the arrow keys and collect the 3 cores in 75 seconds, avoiding the patrol drones: each hit costs 5 seconds.
-After the round, press an arrow key again (or wait) to return to the title; a key held from the previous game never starts a new one.
+Press an arrow key on the title screen to open the level choice. Move with the arrow keys and collect the 3 cores before the time runs out, avoiding the patrol drones: each hit costs 5 seconds (at Death mode one hit ends the round).
+After the round, press an arrow key again (or wait) to return to the title, where the level is back to Normal; a key held from the previous game never starts anything.
+
+## Levels
+
+| Level | Light radius | Drones | Drone speed | Time | Max hits |
+| --- | --- | --- | --- | --- | --- |
+| Easy | 160 | 2 | 110 | 90 s | no limit |
+| Normal | 130 | 3 | 140 | 75 s | no limit |
+| Hard | 110 | 4 | 170 | 75 s | no limit |
+| Death mode | 95 | 4 | 190 | 75 s | 1 |
+
+Light radius and speed are in map units (the map is 1600×900; the player moves at 240 per second). Below the limit a hit costs 5 seconds; at Death mode one hit closes the round.
+
+### Choosing the level
+
+The first arrow key on the title opens the choice, at Normal. Up and down move through the list (no wrap: up goes towards Easy, down towards Death mode), and every press moves one level; the map changes with it. Right or left start the round at once; with no key the round starts after 5 seconds. The title demo always plays at Normal, after 20 seconds on the title; it never starts during the choice. The coach window shows the same list and the countdown.
+
+## Maps
+
+Every game has a new map, generated from a seed: rooms on an 8×4 grid, doors that always connect them, three cores in room corners and straight patrols for the drones. The seed and the level fully decide the map. The coach receives the level and the seed, not the map, and builds the same one. The `?seed=N` parameter of the player sets the seed of the first game; the next ones follow from it.
 
 ## Roles
 
@@ -33,21 +52,21 @@ Open `index.html?role=solo`, or press **Play solo** on the title of the player w
 
 ## Names and leaderboard
 
-After a real game (not the demo, not the endless run) with more than 0 points that enters today's top 10 of its mode, the end screen is followed by the name entry in the player window: first **PLAYER NAME**, then **COACH NAME** (solo asks only the first). Type letters, digits, space and hyphen (capitals, at most 10 characters); Backspace deletes, Enter confirms, Esc skips and saves `???`. Arrow keys do nothing there and the screen does not return to the title by itself. After 30 seconds without a key what is typed is saved (an empty name becomes `???`). Then the place ("#3 today") is shown for 3 seconds and the title comes back clean: no trail, no half-typed names, no notices. The coach window shows the summary of the game and "Type your names on the player keyboard". The demo restarts after 20 seconds of title, as before. A game with 0 points, or one that does not enter the top 10, saves nothing and asks nothing.
+After a real game (not the demo, not the endless run) with more than 0 points that enters today's top 10 of its mode and level, the end screen is followed by the name entry in the player window: first **PLAYER NAME**, then **COACH NAME** (solo asks only the first). Type letters, digits, space and hyphen (capitals, at most 10 characters); Backspace deletes, Enter confirms, Esc skips and saves `???`. Arrow keys do nothing there and the screen does not return to the title by itself. After 30 seconds without a key what is typed is saved (an empty name becomes `???`). Then the place ("#3 today") is shown for 3 seconds and the title comes back clean: no trail, no half-typed names, no notices. The coach window shows the summary of the game and "Type your names on the player keyboard". The demo restarts after 20 seconds of title, as before. A game with 0 points, or one that does not enter the top 10, saves nothing and asks nothing.
 
 ### The board window
 
-Open `index.html?role=board`, or press **Open leaderboard** on the title of the player window (if the browser blocks the popup, a line says to open `?role=board` by hand). To use it on a third screen, open that address in a window of the same browser and profile as the player, drag the window to the third screen and make it full screen (F11). It shows today's top 10 and the all-time top 10 of the two-player mode, and a smaller all-time top 5 of solo. A row reads `#1  LUCA & MARA  3,850  3/3` (place, names, points, cores). A score just saved is highlighted for 10 seconds. The board updates by itself when another window changes the archive (the `storage` event), with no reload. With no scores it says "No scores yet. Be the first!".
+Open `index.html?role=board`, or press **Open leaderboard** on the title of the player window (if the browser blocks the popup, a line says to open `?role=board` by hand). To use it on a third screen, open that address in a window of the same browser and profile as the player, drag the window to the third screen and make it full screen (F11). It shows one level at a time, in turn every 10 seconds, with the level name under the title: today's top 10 and the all-time top 10 of the two-player mode for that level, and a smaller all-time top 5 of solo. The board jumps to the level of a new score. `?level=easy|normal|hard|death` keeps it on one level. A row reads `#1  LUCA & MARA  3,850  3/3` (place, names, points, cores). A score just saved is highlighted for 10 seconds. The board updates by itself when another window changes the archive (the `storage` event), with no reload. With no scores it says "No scores yet. Be the first!".
 
-To delete a row (operator): click the row to select it, press Delete or Backspace to remove it from the archive, Esc to deselect. There is no confirmation.
+To delete a row (operator), the board must be opened with `?role=board&edit=1`: click the row to select it, press Delete or Backspace to remove it from the archive, Esc to deselect. The help line at the bottom of the board appears only with `edit=1`. There is no confirmation. The **Open leaderboard** button of the title opens the board without `edit`, so there clicks and keys delete nothing.
 
 ### Where the data is
 
-Scores are saved only in this browser, on this PC, in `localStorage` under the key `shotcaller-scores-v1`: a JSON array of at most 500 entries (the lowest are dropped first), each with `id`, `mode` (`duo` or `solo`), `level` (`normal`), `player`, `coach` (empty in solo), `score`, `cores`, `secondsLeft`, `hits`, `day` (local `YYYY-MM-DD`) and `at` (milliseconds). Ties are broken by more seconds left, then by the older score. Every entry is validated when read: invalid ones are ignored and a broken JSON counts as an empty archive. If `localStorage` is missing, names are not asked and the game goes on without saving. If it is full, names are asked, then the screen says `NOT SAVED` and the game goes on. Clearing the site data of the browser clears the leaderboard.
+Scores are saved only in this browser, on this PC, in `localStorage` under the key `shotcaller-scores-v2`: a JSON array of at most 500 entries (the lowest are dropped first), each with `id`, `mode` (`duo` or `solo`), `level` (`easy`, `normal`, `hard` or `death`), `player`, `coach` (empty in solo), `score`, `cores`, `secondsLeft`, `hits`, `day` (local `YYYY-MM-DD`) and `at` (milliseconds). Rankings are per level: a score only competes with the ones of its own level, and today's top 10 is per level too. Ties are broken by more seconds left, then by the older score. Every entry is validated when read: invalid ones are ignored and a broken JSON counts as an empty archive. If `localStorage` is missing, names are not asked and the game goes on without saving. If it is full, names are asked, then the screen says `NOT SAVED` and the game goes on. Clearing the site data of the browser clears the leaderboard. An archive `shotcaller-scores-v1` left by an earlier version is read only while `v2` does not exist, and it is never modified.
 
 ## Demo
 
-On the title screen of the `player`, `solo` and `split` roles, after 20 seconds without any key, a bot plays a real round: the screen shows "DEMO" and "Press an arrow key to play". An arrow key stops the demo and goes back to the title; to play, release the key and press it again. When the round ends the usual end screen follows, then the title, and after another 20 seconds a new demo. A coach window shows the demo like any other game.
+On the title screen of the `player`, `solo` and `split` roles, after 20 seconds without any key, a bot plays a real round at Normal: the screen shows "DEMO" and "Press an arrow key to play". An arrow key stops the demo and goes back to the title; to play, release the key and press it again. When the round ends the usual end screen follows, then the title, and after another 20 seconds a new demo. A coach window shows the demo like any other game.
 
 ## The bot
 
@@ -68,7 +87,7 @@ npm run soak
 npm run build
 ```
 
-`npm test` includes 5 bot games played with the pure `step`; `npm run soak` plays 200 and prints the average number of cores and the total time (it sets an environment variable, so it needs a POSIX shell).
+`npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level with the bot alone and on 20 maps per level for each style of fake player, and takes about 1.5 minutes (76 s measured). It sets an environment variable, so it needs a POSIX shell.
 
 The static build is written to `dist/` (`npm run preview` serves it).
 

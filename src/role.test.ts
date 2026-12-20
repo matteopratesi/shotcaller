@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { parseRole, parseSoak } from './role';
+import { parseBoardEdit, parseBoardLevel, parseRole, parseSeed, parseSoak } from './role';
 
 describe('parseRole', () => {
   it('accepts the five known roles', () => {
@@ -41,5 +41,47 @@ describe('parseSoak', () => {
     expect(parseSoak('', 'player')).toBe(false);
     expect(parseSoak('?soak=0', 'player')).toBe(false);
     expect(parseSoak('?soak=true', 'solo')).toBe(false);
+  });
+});
+
+describe('parseSeed', () => {
+  it('accepts integers from 0 to 2^32 - 1', () => {
+    expect(parseSeed('?seed=0')).toBe(0);
+    expect(parseSeed('?seed=12345')).toBe(12345);
+    expect(parseSeed('?role=solo&seed=4294967295')).toBe(4294967295);
+  });
+
+  it('ignores anything else', () => {
+    for (const search of ['', '?seed=', '?seed=-1', '?seed=1.5', '?seed=4294967296', '?seed=abc', '?seed=1e3', '?seed=%201']) {
+      expect(parseSeed(search), search).toBeNull();
+    }
+  });
+});
+
+describe('parseBoardLevel', () => {
+  it('reads the four levels', () => {
+    for (const level of ['easy', 'normal', 'hard', 'death']) {
+      expect(parseBoardLevel(`?role=board&level=${level}`)).toBe(level);
+    }
+  });
+
+  it('gives null for invalid or missing values', () => {
+    expect(parseBoardLevel('')).toBeNull();
+    expect(parseBoardLevel('?role=board')).toBeNull();
+    expect(parseBoardLevel('?level=')).toBeNull();
+    expect(parseBoardLevel('?level=EASY')).toBeNull();
+    expect(parseBoardLevel('?level=impossible')).toBeNull();
+  });
+});
+
+describe('parseBoardEdit', () => {
+  it('is true only for edit=1', () => {
+    expect(parseBoardEdit('?role=board&edit=1')).toBe(true);
+  });
+
+  it('is false for anything else', () => {
+    for (const q of ['?role=board', '?role=board&edit=0', '?role=board&edit=true', '?role=board&edit=']) {
+      expect(parseBoardEdit(q), q).toBe(false);
+    }
   });
 });

@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { botStep, createBotMemory, type BotMemory, type CallWord } from './bot';
-import { NO_INPUT, createState, startRound, type GameState, type InputState } from './game';
+import {
+  DEFAULT_LEVEL,
+  NO_INPUT,
+  createState,
+  nextSeed,
+  startRound,
+  type GameState,
+  type InputState,
+} from './game';
 
 /** Seconds on the title screen, without keys, before the demo starts. */
 export const DEMO_IDLE_SECONDS = 20;
@@ -42,7 +50,7 @@ export function advanceDemo(demo: Demo, state: GameState, keys: InputState, dt: 
   const pressed = anyKey(keys);
   if (demo.active) {
     if (state.phase !== 'playing') return { demo: createDemo(), state, input: keys, advice: null };
-    if (pressed) return { demo: createDemo(), state: createState(), input: keys, advice: null };
+    if (pressed) return { demo: createDemo(), state: createState(nextSeed(state.seed)), input: keys, advice: null };
     const bot = botStep(demo.memory, state, dt);
     return { demo: { ...demo, memory: bot.memory }, state, input: bot.input, advice: bot.advice };
   }
@@ -50,7 +58,7 @@ export function advanceDemo(demo: Demo, state: GameState, keys: InputState, dt: 
   if (idle >= DEMO_IDLE_SECONDS) {
     return {
       demo: { idle: 0, active: true, memory: createBotMemory() },
-      state: startRound(),
+      state: startRound(DEFAULT_LEVEL, state.seed),
       input: NO_INPUT,
       advice: null,
     };

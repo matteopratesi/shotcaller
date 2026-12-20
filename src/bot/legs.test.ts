@@ -3,14 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   NO_INPUT,
   PLAYER_SIZE,
+  DRONE_SPEED,
   ROUND_MAP,
-  ROUND_SECONDS,
-  coresTaken,
   squareOverlapsRect,
-  startRound,
+  startRoundOn,
   step,
   type GameState,
-  type InputState,
 } from '../game';
 import { botStep, createBotMemory, inputFor, REPLANS_PER_SECOND, type BotMemory } from './bot';
 import {
@@ -30,20 +28,21 @@ import {
   type WordHold,
 } from './caller';
 import { droneTimeline, followAct, gapTo, holdAct, simulate } from './sim';
-import { ROUND_GRID, buildGrid, cellCenter, isSwept } from './grid';
+import { gridFor, buildGrid, cellCenter, isSwept } from './grid';
 import { MIN_LEG, legTurnSucceeds, legUnit, segmentClear, withoutHop, type Leg } from './legs';
 import { findRoute, type Direction, type Route } from './route';
+import { IMPRECISE, PRECISE, SLOW, followGame, type GameReport, type PlayerStyle } from './players.testkit';
 import { oppositeOf } from './legs';
 
 const DT = 1 / 60;
 const NONE = [false, false, false];
 
 function stateAt(x: number, y: number, cores: boolean[] = [false, false, false]): GameState {
-  return { ...startRound(), x, y, cores, drones: startRound().drones.map(() => ({ x: -500, y: -500, target: 0 })) };
+  return { ...startRoundOn(ROUND_MAP), x, y, cores, drones: startRoundOn(ROUND_MAP).drones.map(() => ({ x: -500, y: -500, target: 0 })) };
 }
 
 function routeFrom(x: number, y: number): Route {
-  const route = findRoute(ROUND_GRID, x, y, NONE);
+  const route = findRoute(gridFor(ROUND_MAP), x, y, NONE);
   if (route === null) throw new Error('no route');
   return route;
 }
@@ -84,7 +83,7 @@ describe('legs', () => {
   });
 
   it('joins a staircase of short steps into one turn when the way is clear', () => {
-    const cols = ROUND_GRID.cols;
+    const cols = gridFor(ROUND_MAP).cols;
     const base = 40 * cols + 40;
     // right 3, down 3, right 3, down 3, in open ground: 4 steps of 30 units.
     const cells: number[] = [base];
@@ -102,26 +101,54 @@ function findLegs(cells: number[]): readonly Leg[] {
 
 import { buildLegs } from './legs';
 function buildLegsFor(cells: number[]): readonly Leg[] {
-  return buildLegs(ROUND_GRID, cells);
+  return buildLegs(gridFor(ROUND_MAP), cells, ROUND_MAP);
 }
 
 /** Routes from 200 free cells spread over the map to each of the three cores. */
 function manyRoutes(): Route[] {
   const free: number[] = [];
-  ROUND_GRID.free.forEach((value, i) => {
+  gridFor(ROUND_MAP).free.forEach((value, i) => {
     if (value === 1) free.push(i);
   });
   const stride = Math.floor(free.length / 200);
   const routes: Route[] = [];
   for (let k = 0; k < 200; k++) {
-    const c = cellCenter(ROUND_GRID, free[k * stride] ?? 0);
+    const c = cellCenter(gridFor(ROUND_MAP), free[k * stride] ?? 0);
     for (let core = 0; core < 3; core++) {
-      const route = findRoute(ROUND_GRID, c.x, c.y, [0, 1, 2].map((i) => i !== core));
+      const route = findRoute(gridFor(ROUND_MAP), c.x, c.y, [0, 1, 2].map((i) => i !== core));
       if (route !== null) routes.push(route);
     }
   }
   return routes;
 }
+
+describe('squared corners and drone lanes', () => {
+  /** Right 15 cells, down 20, right 15, in an open map: squaring the corners gives down, then right. */
+  function staircase(map: typeof ROUND_MAP): readonly Leg[] {
+    const grid = buildGrid(map);
+    const cells: number[] = [];
+    for (let col = 10; col <= 25; col++) cells.push(10 * grid.cols + col);
+    for (let row = 11; row <= 30; row++) cells.push(row * grid.cols + 25);
+    for (let col = 26; col <= 40; col++) cells.push(30 * grid.cols + col);
+    return buildLegs(grid, cells, map);
+  }
+  const open = { ...ROUND_MAP, walls: [], dronePaths: [] };
+
+  it('squares a corner when the new legs are clear', () => {
+    expect(staircase(open)).toHaveLength(2);
+  });
+
+  it('does not square a corner that puts a long leg inside a drone lane', () => {
+    const lane = [
+      { x: 5, y: 205 },
+      { x: 155, y: 205 },
+    ];
+    const legs = staircase({ ...open, dronePaths: [lane] });
+    expect(legs.length).toBeGreaterThan(2);
+    // The squared corner would have a vertical leg down the column of the first cell.
+    expect(legs.some((leg) => leg.dir === 'down' && Math.abs(leg.from.x - 105) < 1 && leg.length > 100)).toBe(false);
+  });
+});
 
 describe('routes off the drone lanes', () => {
   const routes = manyRoutes();
@@ -133,11 +160,11 @@ describe('routes off the drone lanes', () => {
   it('have no leg longer than 100 units with more than a quarter of it in swept cells, unless it starts inside', () => {
     for (const route of routes) {
       for (const leg of route.legs) {
-        if (leg.length <= 100 || isSwept(ROUND_GRID, leg.from.x, leg.from.y)) continue;
+        if (leg.length <= 100 || isSwept(gridFor(ROUND_MAP), leg.from.x, leg.from.y)) continue;
         let swept = 0;
         const n = Math.ceil(leg.length / 4);
         for (let i = 0; i <= n; i++) {
-          if (isSwept(ROUND_GRID, leg.from.x + ((leg.to.x - leg.from.x) * i) / n, leg.from.y + ((leg.to.y - leg.from.y) * i) / n)) swept++;
+          if (isSwept(gridFor(ROUND_MAP), leg.from.x + ((leg.to.x - leg.from.x) * i) / n, leg.from.y + ((leg.to.y - leg.from.y) * i) / n)) swept++;
         }
         expect(swept / (n + 1)).toBeLessThanOrEqual(0.25);
       }
@@ -149,7 +176,7 @@ describe('routes off the drone lanes', () => {
       route.legs.forEach((leg, i) => {
         const next = route.legs[i + 1];
         if (next === undefined || next.dir === leg.dir || leg.narrow === true || leg.overrun !== undefined) return;
-        expect(legTurnSucceeds(leg, next)).toBe(true);
+        expect(legTurnSucceeds(leg, next, ROUND_MAP)).toBe(true);
       });
     }
   });
@@ -196,10 +223,20 @@ describe('routes off the drone lanes', () => {
     if (first === undefined || second === undefined) throw new Error('no legs');
     const hop: Leg = { ...first, length: 40 };
     const there = { x: second.from.x, y: second.from.y + 10 };
-    const legs = withoutHop([hop, second, ...route.legs.slice(2)], there);
+    const legs = withoutHop([hop, second, ...route.legs.slice(2)], there, ROUND_MAP);
     expect(legs.length).toBe(route.legs.length - 1);
     expect(legs[0]?.from).toEqual(there);
-    expect(withoutHop(route.legs, there)).toBe(route.legs.length > 0 && first.length >= 100 ? route.legs : withoutHop(route.legs, there));
+    expect(withoutHop(route.legs, there, ROUND_MAP)).toBe(route.legs.length > 0 && first.length >= 100 ? route.legs : withoutHop(route.legs, there, ROUND_MAP));
+  });
+
+  it('drop the first hop up to 100 units aside when the second leg is not the last', () => {
+    const open = { ...ROUND_MAP, walls: [] };
+    const hop: Leg = { from: { x: 300, y: 100 }, to: { x: 300, y: 160 }, dir: 'down', length: 60 };
+    const second: Leg = { from: { x: 300, y: 160 }, to: { x: 800, y: 160 }, dir: 'right', length: 500 };
+    const third: Leg = { from: { x: 800, y: 160 }, to: { x: 800, y: 400 }, dir: 'down', length: 240 };
+    const legs = [hop, second, third];
+    expect(withoutHop(legs, { x: 300, y: 80 }, open)).toHaveLength(2);
+    expect(withoutHop(legs, { x: 300, y: 40 }, open)).toBe(legs);
   });
 });
 
@@ -209,7 +246,7 @@ describe('leg checks', () => {
     const second: Leg = { from: { x: 500, y: 845 }, to: { x: 740, y: 845 }, dir: 'right', length: 240 };
     const third: Leg = { from: { x: 740, y: 845 }, to: { x: 740, y: 945 }, dir: 'down', length: 100 };
     const legs = [hop, second, third];
-    expect(withoutHop(legs, { x: 500, y: 805 })).toBe(legs);
+    expect(withoutHop(legs, { x: 500, y: 805 }, ROUND_MAP)).toBe(legs);
   });
 
   it('checks a short oblique segment against the whole walls, not only its ends', () => {
@@ -248,7 +285,7 @@ describe('caller words', () => {
     const lead = turnReaction(DEFAULT_MODEL) * 240;
     const say = (along: number) => {
       const p = pointOn(leg, along);
-      return advise(stateAt(p.x, p.y), ROUND_GRID, route, { waiting: false, suppressWait: false, caller, dt: DT, hold })?.word;
+      return advise(stateAt(p.x, p.y), gridFor(ROUND_MAP), route, { waiting: false, suppressWait: false, caller, dt: DT, hold })?.word;
     };
     expect(say(leg.length - lead - 0.1 * 240)).toBe(leg.dir);
     expect(say(leg.length - lead + 0.1 * 240)).toBe(next.dir);
@@ -333,7 +370,7 @@ describe('caller words', () => {
 
   it('keep a direction for 0.8 seconds and do not reverse it within 1.5 seconds, unless stuck or escaping', () => {
     // A bot-driven game: every change from a direction to another one is seen on what is shown.
-    let state = startRound();
+    let state = startRoundOn(ROUND_MAP);
     let memory = createBotMemory();
     let shown: WordHold = EMPTY_HOLD;
     let previous: { word: CallWord; age: number } | null = null;
@@ -453,7 +490,7 @@ describe('predictive caller scenarios', () => {
   const droneAt = (x: number, y: number, target: number) => ({ x, y, target });
   /** Only one drone (drone 2 unless said) is on the map; the others are far away. */
   function withDrone(px: number, py: number, drone: { x: number; y: number; target: number }, index = 2): GameState {
-    return { ...stateAt(px, py), drones: startRound().drones.map((_, i) => (i === index ? drone : { x: -5000, y: -5000, target: 0 })) };
+    return { ...stateAt(px, py), drones: startRoundOn(ROUND_MAP).drones.map((_, i) => (i === index ? drone : { x: -5000, y: -5000, target: 0 })) };
   }
   /** The player is at (800, 150) going left; drone 2 comes up from (480, 360) towards its point 0, across the way. */
   const crossing = () => withDrone(800, 150, droneAt(480, 360, 0));
@@ -495,7 +532,7 @@ describe('predictive caller scenarios', () => {
       if (entry.t < wait.t + 0.4 || legs === undefined) continue;
       const here = { x: entry.state.x, y: entry.state.y };
       const plan = [holdAct(null, 0.35), followAct(2.4)];
-      const result = simulate(here, plan, { legs, index: entry.memory.caller?.legIndex ?? 0 }, droneTimeline(entry.state), 8);
+      const result = simulate(ROUND_MAP, DRONE_SPEED, here, plan, { legs, index: entry.memory.caller?.legIndex ?? 0 }, droneTimeline(entry.state), 8);
       if (result.hitAt === Infinity) {
         free = entry.t;
         break;
@@ -541,7 +578,7 @@ describe('predictive caller scenarios', () => {
 
   it('learns the stop reaction of a slow player and has no hit', () => {
     // Three words in the open, with no drone around, tell how slow the player is.
-    const settle = playFollower({ ...stateAt(80, 80), drones: startRound().drones.map(() => ({ x: -5000, y: -5000, target: 0 })) }, 8, 0.6);
+    const settle = playFollower({ ...stateAt(80, 80), drones: startRoundOn(ROUND_MAP).drones.map(() => ({ x: -5000, y: -5000, target: 0 })) }, 8, 0.6);
     const caller = settle.memory.caller;
     expect(settle.words.filter((w) => w.word !== null && w.word !== 'wait' && w.word !== 'go').length).toBeGreaterThanOrEqual(3);
     if (caller === null) throw new Error('no caller');
@@ -555,7 +592,7 @@ describe('predictive caller scenarios', () => {
 
   it('estimates the start reaction of players that are 0.3, 0.5 and 0.7 seconds late within 0.08', () => {
     for (const delay of [0.3, 0.5, 0.7]) {
-      const far = { ...stateAt(80, 80), drones: startRound().drones.map(() => ({ x: -5000, y: -5000, target: 0 })) };
+      const far = { ...stateAt(80, 80), drones: startRoundOn(ROUND_MAP).drones.map(() => ({ x: -5000, y: -5000, target: 0 })) };
       const played = playFollower(far, 14, delay);
       expect(played.memory.caller?.model.start ?? 0).toBeGreaterThan(delay - 0.08);
       expect(played.memory.caller?.model.start ?? 0).toBeLessThan(delay + 0.08);
@@ -569,153 +606,6 @@ describe('predictive caller scenarios', () => {
   });
 });
 
-/** Fixed seed of the random choices (delays and slips) of the imprecise and the slow player. */
-const SEED = 4000;
-
-/** Small deterministic generator (mulberry32) for the imprecise player. */
-function generator(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-interface GameReport {
-  readonly cores: number;
-  readonly seconds: number;
-  /** Changes of the direction on screen, `wait` and `go` not counted. */
-  readonly changes: number;
-  /** Words that came on screen, `wait` and `go` included. */
-  readonly words: number;
-  readonly waits: number;
-  /** Waits that stayed on screen less than 0.35 seconds. */
-  readonly shortWaits: number;
-  readonly escapes: number;
-  /** Times a drone hit the player. */
-  readonly hits: number;
-  /** Longest time, in seconds, without taking a core. */
-  readonly longestWithoutCore: number;
-  /** Words that left the screen sooner than the calm rules allow. */
-  readonly rushed: number;
-}
-
-interface PlayerStyle {
-  readonly minDelay: number;
-  readonly maxDelay: number;
-  /** Seconds the old key is held after a turn. */
-  readonly overshoot: number;
-  /** Chance per second of being pushed 20 units to the side. */
-  readonly slipsPerSecond: number;
-}
-
-const PRECISE: PlayerStyle = { minDelay: 0.3, maxDelay: 0.3, overshoot: 0, slipsPerSecond: 0 };
-const IMPRECISE: PlayerStyle = { minDelay: 0.3, maxDelay: 0.5, overshoot: 0.2, slipsPerSecond: 0.05 };
-const SLOW: PlayerStyle = { minDelay: 0.45, maxDelay: 0.7, overshoot: 0.25, slipsPerSecond: 0.05 };
-
-/** A player that obeys the word on screen (the one in `bot.memory.hold`) after a delay, standing still on `wait`. */
-function followGame(index: number, style: PlayerStyle): GameReport {
-  const random = generator(SEED + index);
-  let state = startRound();
-  const idleSteps = Math.round(((index % 20) * 0.37) / DT);
-  for (let i = 0; i < idleSteps; i++) state = step(state, NO_INPUT, DT);
-  let memory = createBotMemory();
-  let shownWord: CallWord | null = null;
-  let lastAge = 0;
-  const heard: { at: number; word: CallWord | null }[] = [];
-  let heardWord: CallWord | null = null;
-  let pressed: Direction | null = null;
-  let releaseOld: { dir: Direction; until: number } | null = null;
-  let changes = 0;
-  let words = 0;
-  let waits = 0;
-  let shortWaits = 0;
-  let escapes = 0;
-  let rushed = 0;
-  let lastDirection: Direction | null = null;
-  let coresSoFar = 0;
-  let sinceCore = 0;
-  let longestWithoutCore = 0;
-  let time = 0;
-  const isDirection = (w: CallWord | null): w is Direction => w !== null && w !== 'wait' && w !== 'go';
-  const maxSteps = Math.ceil((ROUND_SECONDS + 5) / DT);
-  for (let i = 0; i < maxSteps && state.phase === 'playing'; i++) {
-    const bot = botStep(memory, state, DT);
-    memory = bot.memory;
-    const word = memory.hold.word;
-    if (word !== shownWord) {
-      // What leaves the screen has been there long enough, unless an escape or an unblock made it go.
-      const shownFor = lastAge;
-      const excused = bot.escape || memory.caller?.unblocks === true;
-      if (isDirection(shownWord) && isDirection(word) && !excused) {
-        const needed = word === oppositeOf(shownWord) ? FLIP_SECONDS : MIN_WORD_SECONDS;
-        if (shownFor < needed - 2 * DT) rushed++;
-      }
-      // `wait` is a danger and comes at once, even over a `go`: only a direction must wait for them.
-      if ((shownWord === 'wait' || shownWord === 'go') && isDirection(word) && !excused && shownFor < 0.3 - 2 * DT) rushed++;
-      if (shownWord === 'wait' && shownFor < 0.35) shortWaits++;
-      shownWord = word;
-      words++;
-      if (word === 'wait') waits++;
-      if (bot.escape) escapes++;
-      if (isDirection(word)) {
-        if (lastDirection !== null && lastDirection !== word) changes++;
-        lastDirection = word;
-      }
-      const delay = style.minDelay + random() * (style.maxDelay - style.minDelay);
-      heard.push({ at: time + delay, word });
-    }
-    lastAge = memory.hold.age;
-    while (heard.length > 0 && (heard[0]?.at ?? Infinity) <= time) {
-      const event = heard.shift();
-      heardWord = event?.word ?? null;
-      if (isDirection(heardWord)) {
-        // Only at a turn (a change of axis) the old key stays down too long.
-        const turn = pressed !== null && (pressed === 'left' || pressed === 'right') !== (heardWord === 'left' || heardWord === 'right');
-        if (pressed !== null && turn && style.overshoot > 0) {
-          releaseOld = { dir: pressed, until: time + style.overshoot };
-        }
-        pressed = heardWord;
-      }
-    }
-    let input: InputState = NO_INPUT;
-    if (heardWord !== null && heardWord !== 'wait') {
-      // After a turn the old key stays down a little too long, together with the new one.
-      const now = inputFor(pressed);
-      const old = releaseOld !== null && time < releaseOld.until ? inputFor(releaseOld.dir) : NO_INPUT;
-      input = {
-        left: now.left || old.left,
-        right: now.right || old.right,
-        up: now.up || old.up,
-        down: now.down || old.down,
-      };
-    }
-    if (releaseOld !== null && time >= releaseOld.until) releaseOld = null;
-    state = step(state, input, DT);
-    if (random() < style.slipsPerSecond * DT && pressed !== null) {
-      const u = unit(pressed);
-      const sign = random() < 0.5 ? 1 : -1;
-      const x = state.x - u.y * 20 * sign;
-      const y = state.y + u.x * 20 * sign;
-      if (!squareOverlapsAnyWall(x, y) && x > 20 && y > 20 && x < ROUND_MAP.width - 20 && y < ROUND_MAP.height - 20) {
-        state = { ...state, x, y };
-      }
-    }
-    time += DT;
-    const cores = coresTaken(state);
-    if (cores > coresSoFar) {
-      coresSoFar = cores;
-      sinceCore = 0;
-    } else {
-      sinceCore += DT;
-      longestWithoutCore = Math.max(longestWithoutCore, sinceCore);
-    }
-  }
-  return { cores: coresTaken(state), seconds: time, changes, words, waits, shortWaits, escapes, hits: state.hits, longestWithoutCore, rushed };
-}
 
 interface Summary {
   readonly cores: number;
@@ -731,7 +621,7 @@ interface Summary {
 }
 
 function summarize(style: PlayerStyle): Summary {
-  const games = Array.from({ length: 20 }, (_, i) => followGame(i, style));
+  const games = Array.from({ length: 20 }, (_, i) => followGame(startRoundOn(ROUND_MAP), i, style));
   const total = (pick: (g: GameReport) => number): number => games.reduce((a, g) => a + pick(g), 0);
   const seconds = total((g) => g.seconds);
   return {

@@ -13,7 +13,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "soak": "SOAK_GAMES=200 vitest run src/bot/soak.test.ts --reporter=verbose",
+    "soak": "SOAK_GAMES=200 vitest run src/bot/soak.test.ts src/bot/generated.test.ts src/bot/players.test.ts --reporter=verbose",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

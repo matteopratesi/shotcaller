@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { coresTaken, type GameState } from '../game';
+import { LEVELS, LEVEL_IDS, coresTaken, type GameState } from '../game';
 import type { CallWord } from '../bot';
 import { DEMO_LABEL, DEMO_PROMPT, drawArrow, drawPause, wordLabel } from './caller';
-import { DARK, render, text } from './draw';
+import { DARK, drawLevelName, render, text } from './draw';
 import { inBand } from './split';
 
 /** Share of the window width taken by the solo panel. */
@@ -13,6 +13,7 @@ export const PANEL_MAX_SHARE = 0.5;
 export const PANEL_MIN_CSS_PX = 220;
 const TEXT_MAX_SHARE = 0.9;
 const LONGEST_WORD = 'RIGHT';
+const LONGEST_LEVEL = LEVEL_IDS.map((id) => LEVELS[id].label).reduce((a, b) => (b.length > a.length ? b : a));
 const SOLO_LABEL = 'SOLO';
 
 export interface Box {
@@ -27,6 +28,7 @@ export interface PanelText {
   readonly label: number;
   readonly timer: number;
   readonly cores: number;
+  readonly level: number;
   readonly word: number;
   readonly icon: number;
   readonly demoLabel: number;
@@ -65,6 +67,7 @@ export function soloLayout(w: number, h: number, dpr: number, measure: Measure):
       label: fit(SOLO_LABEL, unit * 0.07),
       timer: fit('88', unit * 0.3),
       cores: fit('10/10', unit * 0.13),
+      level: fit(LONGEST_LEVEL, unit * 0.07),
       word,
       icon: Math.min(unit * 0.3, room),
       demoLabel: fit(DEMO_LABEL, unit * 0.12),
@@ -95,6 +98,7 @@ function drawPanel(
   text(c, SOLO_LABEL, cx, h * 0.05, t.label, '#8a91a5', 'bold');
   text(c, String(Math.ceil(state.timeLeft)), cx, h * 0.05 + t.label * 0.5 + t.timer * 0.7, t.timer, '#ffffff', 'bold');
   text(c, `${coresTaken(state)}/${state.cores.length}`, cx, h * 0.05 + t.label + t.timer * 1.5, t.cores, '#4dffd0', 'bold');
+  drawLevelName(c, state, cx, h * 0.05 + t.label + t.timer * 1.5 + t.cores * 0.9, t.level);
 
   if (word !== null) {
     const color = wordColor(word);

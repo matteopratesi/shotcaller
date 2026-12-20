@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { createState, startRound } from '../game';
-import { parseMessage, parseState, type SnapshotMessage } from './protocol';
+import { LEVEL_IDS, LEVELS, NO_INPUT, createState, mapFor, startRound, step } from '../game';
+import { CHANNEL_NAME, PROTOCOL_VERSION, parseMessage, parseState, toWireState, type SnapshotMessage } from './protocol';
 
 function snapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     type: 'snapshot',
-    version: 1,
+    version: 2,
     sender: 'abc',
     seq: 7,
-    state: { ...startRound() },
+    state: toWireState(startRound('normal', 1)),
     ...overrides,
   };
 }
 
 function withState(patch: Record<string, unknown>): Record<string, unknown> {
-  return snapshot({ state: { ...startRound(), ...patch } });
+  return snapshot({ state: { ...toWireState(startRound('normal', 1)), ...patch } });
 }
 
 describe('parseMessage: valid messages', () => {
@@ -24,25 +24,31 @@ describe('parseMessage: valid messages', () => {
     expect(msg.type).toBe('snapshot');
     expect(msg.sender).toBe('abc');
     expect(msg.seq).toBe(7);
-    expect(msg.state).toEqual(startRound());
+    expect(msg.state).toEqual(startRound('normal', 1));
   });
 
   it('accepts a title and a JSON round-tripped state', () => {
-    expect(parseMessage(snapshot({ state: createState() }))).not.toBeNull();
+    expect(parseMessage(snapshot({ state: toWireState(createState()) }))).not.toBeNull();
     const viaJson: unknown = JSON.parse(JSON.stringify(snapshot()));
     expect(parseMessage(viaJson)).not.toBeNull();
   });
 
+  it('round-trips a state in select', () => {
+    const state = { ...createState(5, 'hard'), phase: 'select' as const };
+    const msg = parseMessage(JSON.parse(JSON.stringify(snapshot({ state: toWireState(state) })))) as SnapshotMessage;
+    expect(msg.state).toEqual(state);
+  });
+
   it('accepts a request', () => {
-    expect(parseMessage({ type: 'request', version: 1, sender: 'c1' })).toEqual({
+    expect(parseMessage({ type: 'request', version: 2, sender: 'c1' })).toEqual({
       type: 'request',
-      version: 1,
+      version: 2,
       sender: 'c1',
     });
   });
 
   it('drops unknown extra fields', () => {
-    const msg = parseMessage(snapshot({ extra: 1, state: { ...startRound(), evil: 'x' } }));
+    const msg = parseMessage(snapshot({ extra: 1, state: { ...toWireState(startRound('normal', 1)), evil: 'x' } }));
     expect(msg).not.toBeNull();
     expect(msg).not.toHaveProperty('extra');
     expect(msg).not.toHaveProperty('state.evil');
@@ -56,8 +62,9 @@ describe('parseMessage: invalid shapes', () => {
 
   it('rejects unknown type or version', () => {
     expect(parseMessage(snapshot({ type: 'other' }))).toBeNull();
-    expect(parseMessage(snapshot({ version: 2 }))).toBeNull();
-    expect(parseMessage({ version: 1, sender: 'a' })).toBeNull();
+    expect(parseMessage(snapshot({ version: 1 }))).toBeNull();
+    expect(parseMessage(snapshot({ version: 3 }))).toBeNull();
+    expect(parseMessage({ version: 2, sender: 'a' })).toBeNull();
   });
 
   it('rejects missing fields', () => {
@@ -66,8 +73,8 @@ describe('parseMessage: invalid shapes', () => {
       delete msg[key];
       expect(parseMessage(msg), key).toBeNull();
     }
-    for (const key of ['phase', 'x', 'y', 'cores', 'drones', 'timeLeft', 'hits', 'score']) {
-      const state: Record<string, unknown> = { ...startRound() };
+    for (const key of ['phase', 'level', 'seed', 'x', 'y', 'cores', 'drones', 'timeLeft', 'hits', 'score']) {
+      const state: Record<string, unknown> = { ...toWireState(startRound('normal', 1)) };
       delete state[key];
       expect(parseMessage(snapshot({ state })), key).toBeNull();
     }
@@ -101,7 +108,7 @@ describe('parseMessage: numbers', () => {
       for (const key of ['x', 'y', 'timeLeft', 'hits', 'invulnerableLeft', 'score', 'phaseTime']) {
         expect(parseMessage(withState({ [key]: bad })), `${key}=${bad}`).toBeNull();
       }
-      const drones = startRound().drones.map((d, i) => (i === 0 ? { ...d, x: bad } : d));
+      const drones = startRound('normal', 1).drones.map((d, i) => (i === 0 ? { ...d, x: bad } : d));
       expect(parseMessage(withState({ drones }))).toBeNull();
     }
   });
@@ -129,16 +136,16 @@ describe('parseMessage: numbers', () => {
   });
 
   it('rejects a drone target outside its path', () => {
-    const drones = startRound().drones.map((d, i) => (i === 1 ? { ...d, target: 2 } : d));
+    const drones = startRound('normal', 1).drones.map((d, i) => (i === 1 ? { ...d, target: 2 } : d));
     expect(parseMessage(withState({ drones }))).toBeNull();
-    const fractional = startRound().drones.map((d, i) => (i === 0 ? { ...d, target: 0.5 } : d));
+    const fractional = startRound('normal', 1).drones.map((d, i) => (i === 0 ? { ...d, target: 0.5 } : d));
     expect(parseMessage(withState({ drones: fractional }))).toBeNull();
   });
 });
 
 describe('parseMessage: list lengths', () => {
   it('rejects lists that are too long or too short', () => {
-    const base = startRound();
+    const base = startRound('normal', 1);
     expect(parseMessage(withState({ cores: [...base.cores, false] }))).toBeNull();
     expect(parseMessage(withState({ cores: base.cores.slice(1) }))).toBeNull();
     expect(parseMessage(withState({ cores: [] }))).toBeNull();
@@ -176,4 +183,71 @@ describe('parseMessage: hostile objects', () => {
     expect(parseState(undefined)).toBeNull();
     expect(parseState(3)).toBeNull();
   });
+});
+
+describe('protocol version 2', () => {
+  it('uses the v2 channel and version', () => {
+    expect(CHANNEL_NAME).toBe('shotcaller-v2');
+    expect(PROTOCOL_VERSION).toBe(2);
+  });
+
+  it('round-trips a real state of every level and rebuilds the same map', () => {
+    for (const level of LEVEL_IDS) {
+      const state = startRound(level, 12345);
+      const wire = JSON.parse(JSON.stringify(snapshot({ state: toWireState(state) }))) as Record<string, unknown>;
+      expect(wire['state']).not.toHaveProperty('map');
+      const msg = parseMessage(wire) as SnapshotMessage;
+      expect(msg.state).toEqual(state);
+      expect(msg.state.map).toEqual(state.map);
+    }
+  });
+
+  it('rejects an unknown level and bad seeds', () => {
+    expect(parseMessage(withState({ level: 'insane' }))).toBeNull();
+    expect(parseMessage(withState({ level: 3 }))).toBeNull();
+    for (const seed of [-1, 1.5, 0x100000000, NaN, '5']) expect(parseMessage(withState({ seed })), String(seed)).toBeNull();
+    expect(parseMessage(withState({ seed: 0 }))).not.toBeNull();
+    expect(parseMessage(withState({ seed: 0xffffffff }))).not.toBeNull();
+  });
+
+  it('checks the state against the level and the map', () => {
+    const hard = toWireState(startRound('hard', 9));
+    expect(parseMessage(snapshot({ state: { ...hard, timeLeft: LEVELS.hard.roundSeconds + 1 } }))).toBeNull();
+    const easy = toWireState(startRound('easy', 9));
+    expect(parseMessage(snapshot({ state: { ...easy, timeLeft: 80 } }))).not.toBeNull();
+    expect(parseMessage(snapshot({ state: { ...easy, timeLeft: 91 } }))).toBeNull();
+    const death = toWireState(startRound('death', 9));
+    expect(parseMessage(snapshot({ state: { ...death, hits: 1 } }))).not.toBeNull();
+    expect(parseMessage(snapshot({ state: { ...death, hits: 2 } }))).toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, hits: 40 } }))).not.toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, drones: hard.drones.slice(1) } }))).toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, drones: [...hard.drones, hard.drones[0]] } }))).toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, cores: [false, false] } }))).toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, cores: [false, false, false, false] } }))).toBeNull();
+    const far = hard.drones.map((d, i) => (i === 0 ? { ...d, target: mapFor('hard', 9).dronePaths[0]!.length } : d));
+    expect(parseMessage(snapshot({ state: { ...hard, drones: far } }))).toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, x: 1601 } }))).toBeNull();
+  });
+
+  it('ignores a map sent in the message', () => {
+    const state = startRound('normal', 4);
+    const fake = { ...state.map, walls: [], cores: [{ x: 1, y: 1 }], dronePaths: [] };
+    const msg = parseMessage(snapshot({ state: { ...toWireState(state), map: fake } })) as SnapshotMessage;
+    expect(msg.state.map).toEqual(mapFor('normal', 4));
+    expect(msg.state.map).not.toEqual(fake);
+  });
+});
+
+describe('select screen level change', () => {
+  for (const [name, input, level] of [
+    ['down', { down: true }, 'hard'],
+    ['up', { up: true }, 'easy'],
+  ] as const) {
+    it(`gives a valid wire state after ${name}`, () => {
+      const start = { ...createState(11, 'normal'), phase: 'select' as const, released: true };
+      const s = step(start, { ...NO_INPUT, ...input }, 1 / 60);
+      expect(s.level).toBe(level);
+      expect(parseState(toWireState(s))).not.toBeNull();
+    });
+  }
 });

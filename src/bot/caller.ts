@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { PLAYER_SPEED, type GameState, type Vec } from '../game';
+import { LEVELS, PLAYER_SPEED, type GameMap, type GameState, type Vec } from '../game';
 import type { Grid } from './grid';
 import { OFF_ROUTE_DISTANCE, TURN_ERROR, distanceToLegs, oppositeOf, unitOf, type Leg } from './legs';
 import { heading, progressAt, unblockDirection, type Direction, type Route } from './route';
@@ -270,17 +270,17 @@ function directionOf(vx: number, vy: number): Direction | null {
 }
 
 /** True when a wall is right ahead of the player going `dir`. */
-function pushed(here: Vec, dir: Direction): boolean {
-  const ahead = walk(here, dir, FREE_ROOM / PLAYER_SPEED);
+function pushed(map: GameMap, here: Vec, dir: Direction): boolean {
+  const ahead = walk(map, here, dir, FREE_ROOM / PLAYER_SPEED);
   return Math.hypot(ahead.x - here.x, ahead.y - here.y) < FREE_ROOM - 0.1;
 }
 
 /** The probe of a word that has just come on screen, or null when nothing can be learned from it. */
-function startProbe(word: CallWord | null, memory: CallerMemory, here: Vec, speed: number): Probe | null {
+function startProbe(map: GameMap, word: CallWord | null, memory: CallerMemory, here: Vec, speed: number): Probe | null {
   const from = memory.moving;
   if (word === null || word === 'go' || from === null) return null;
   if (memory.shownBefore < MIN_PREVIOUS_SECONDS || speed < 0.5 * PLAYER_SPEED) return null;
-  if (pushed(here, from)) return null;
+  if (pushed(map, here, from)) return null;
   if (word === 'wait') return { word, from, start: false, turn: false, stop: true };
   if (word === from) return null;
   const across = (word === 'left' || word === 'right') !== (from === 'left' || from === 'right');
@@ -304,7 +304,7 @@ function watchPlayer(memory: CallerMemory, state: GameState, hold: WordHold, dt:
   goAge += dt;
   let stuck = memory.stuck;
   if (hold.word !== shown) {
-    probe = startProbe(hold.word, memory, here, speed);
+    probe = startProbe(state.map, hold.word, memory, here, speed);
     if (hold.word === 'go') goAge = 0;
     shown = hold.word;
     // The player needs a moment to hear the new word: the stuck clock starts again.
@@ -321,11 +321,11 @@ function watchPlayer(memory: CallerMemory, state: GameState, hold: WordHold, dt:
     }
     if (turn && along(probe.from) < 0.5) {
       // A player held by a wall stops going straight on for no reason of its own: nothing is learned.
-      if (!pushed(here, probe.from)) model = { ...model, turn: blend(turnReaction(model), age), turnMeasured: true };
+      if (!pushed(state.map, here, probe.from)) model = { ...model, turn: blend(turnReaction(model), age), turnMeasured: true };
       turn = false;
     }
     if (stop && speed < 0.5 * PLAYER_SPEED) {
-      if (!pushed(here, probe.from)) model = { ...model, stop: blend(stopReaction(model), age), stopMeasured: true };
+      if (!pushed(state.map, here, probe.from)) model = { ...model, stop: blend(stopReaction(model), age), stopMeasured: true };
       stop = false;
     }
     probe = age > PROBE_SECONDS || !(start || turn || stop) ? null : { ...probe, start, turn, stop };
@@ -336,6 +336,9 @@ function watchPlayer(memory: CallerMemory, state: GameState, hold: WordHold, dt:
 
 /** What the caller looks at when it decides: the player, the legs, the drones, what is on screen. */
 interface Scene {
+  readonly map: GameMap;
+  /** Speed of the drones at the level of the round. */
+  readonly speed: number;
   readonly here: Vec;
   readonly legs: readonly Leg[];
   readonly index: number;
@@ -371,6 +374,8 @@ function sceneOf(state: GameState, memory: CallerMemory, legs: readonly Leg[], h
         ? memory.legIndex - 1
         : memory.legIndex;
   return {
+    map: state.map,
+    speed: LEVELS[state.level].droneSpeed,
     here: { x: state.x, y: state.y },
     legs,
     index,
@@ -389,7 +394,7 @@ function worstHit(scene: Scene, plan: (r: number) => readonly Act[], margin: num
   const context = contextOf(scene);
   let worst = Infinity;
   for (const r of scene.committed ? [0] : [-REACTION_SPREAD, REACTION_SPREAD]) {
-    worst = Math.min(worst, simulate(scene.here, plan(r), context, scene.timeline, margin, scene.immune).hitAt);
+    worst = Math.min(worst, simulate(scene.map, scene.speed, scene.here, plan(r), context, scene.timeline, margin, scene.immune).hitAt);
   }
   return worst;
 }
@@ -458,7 +463,7 @@ const ESCAPES: readonly Direction[] = ['left', 'right', 'up', 'down'];
 /** Where the player is after it has gone on for `seconds` following the legs. */
 function afterGoingOn(scene: Scene, seconds: number): Vec {
   const context = contextOf(scene);
-  return simulate(scene.here, [followAct(seconds, 0)], context, scene.timeline, 0).end;
+  return simulate(scene.map, scene.speed, scene.here, [followAct(seconds, 0)], context, scene.timeline, 0).end;
 }
 
 function escapePlan(scene: Scene, dir: Direction, reaction: (r: number) => number): (r: number) => readonly Act[] {
@@ -475,7 +480,7 @@ function chooseEscape(scene: Scene, grid: Grid, route: Route, suppressWait = fal
   const mid = afterGoingOn(scene, turn);
   const open: { dir: Direction; progress: number }[] = [];
   for (const dir of ESCAPES) {
-    const moved = walk(mid, dir, ESCAPE_SECONDS);
+    const moved = walk(scene.map, mid, dir, ESCAPE_SECONDS);
     if (Math.hypot(moved.x - mid.x, moved.y - mid.y) < ESCAPE_MIN_MOVE) continue;
     open.push({ dir, progress: progressAt(grid, route, moved.x, moved.y) });
   }
@@ -495,19 +500,19 @@ function chooseEscape(scene: Scene, grid: Grid, route: Route, suppressWait = fal
   const context = contextOf(scene);
   const quick = cheapest(
     open
-      .filter((o) => simulate(scene.here, escapePlan(scene, o.dir, () => QUICK_REACTION)(0), context, scene.timeline, ROUTE_MARGIN, scene.immune).hitAt === Infinity)
+      .filter((o) => simulate(scene.map, scene.speed, scene.here, escapePlan(scene, o.dir, () => QUICK_REACTION)(0), context, scene.timeline, ROUTE_MARGIN, scene.immune).hitAt === Infinity)
       .map((o) => o.dir),
   );
   if (quick !== null) return { word: quick };
   let best: CallWord = 'wait';
-  let bestHit = simulate(scene.here, [followAct(stopReaction(scene.model)), holdAct(null, STILL_SECONDS)], context, scene.timeline, 0, scene.immune).hitAt;
-  const goHit = simulate(scene.here, [followAct(STILL_SECONDS + 0.5)], context, scene.timeline, 0, scene.immune).hitAt;
+  let bestHit = simulate(scene.map, scene.speed, scene.here, [followAct(stopReaction(scene.model)), holdAct(null, STILL_SECONDS)], context, scene.timeline, 0, scene.immune).hitAt;
+  const goHit = simulate(scene.map, scene.speed, scene.here, [followAct(STILL_SECONDS + 0.5)], context, scene.timeline, 0, scene.immune).hitAt;
   if (suppressWait || goHit > bestHit) {
     best = 'go';
     bestHit = goHit;
   }
   for (const o of open) {
-    const hit = simulate(scene.here, escapePlan(scene, o.dir, (r) => turn + r)(0), context, scene.timeline, 0, scene.immune).hitAt;
+    const hit = simulate(scene.map, scene.speed, scene.here, escapePlan(scene, o.dir, (r) => turn + r)(0), context, scene.timeline, 0, scene.immune).hitAt;
     if (hit > bestHit) {
       best = o.dir;
       bestHit = hit;
@@ -552,7 +557,7 @@ function decideWhileWaiting(scene: Scene, grid: Grid, route: Route, memory: Call
   const waited = scene.hold.word === 'wait' ? scene.hold.age : 0;
   const plan = goPlan(scene);
   if (readyToGo && waited >= MIN_WAIT_BEFORE_GO && isSafe(scene, plan, STOP_MARGIN)) return go;
-  if (readyToGo && memory.modeAge >= PATIENT_SECONDS && simulate(scene.here, plan(0), contextOf(scene), scene.timeline, ROUTE_MARGIN, scene.immune).hitAt === Infinity) return go;
+  if (readyToGo && memory.modeAge >= PATIENT_SECONDS && simulate(scene.map, scene.speed, scene.here, plan(0), contextOf(scene), scene.timeline, ROUTE_MARGIN, scene.immune).hitAt === Infinity) return go;
   if (canStayStill(scene)) return stay;
   return fromEscape(chooseEscape(scene, grid, route, suppressWait).word);
 }
@@ -786,5 +791,5 @@ export function predictedStart(state: GameState, memory: CallerMemory | null, ho
   if (memory === null || memory.moving === null) return here;
   const stop = stopReaction(memory.model);
   const left = memory.mode === 'wait' ? (hold.word === 'wait' ? later(stop - hold.age) : stop) : startReaction(memory.model);
-  return walk(here, memory.moving, left);
+  return walk(state.map, here, memory.moving, left);
 }

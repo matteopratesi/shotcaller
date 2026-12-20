@@ -3,17 +3,19 @@ import {
   CORE_RADIUS,
   CORE_SCORE,
   DRONE_RADIUS,
-  DRONE_SPEED,
   END_AUTO_RETURN_SECONDS,
   END_LOCK_SECONDS,
   HIT_PENALTY_SECONDS,
   INVULNERABILITY_SECONDS,
   PLAYER_SIZE,
   PLAYER_SPEED,
+  SELECT_SECONDS,
   TIME_BONUS_PER_SECOND,
 } from './config';
 import { circleTouchesSquare, squareOverlapsRect } from './geometry';
-import { ROUND_MAP } from './maps';
+import { LEVELS, LEVEL_IDS } from './levels';
+import type { GameMap } from './maps';
+import { nextSeed } from './mapgen';
 import { coresTaken, createState, startRound } from './state';
 import type { Drone, GameState, InputState } from './types';
 
@@ -29,7 +31,7 @@ function anyKey(input: InputState): boolean {
 }
 
 /** Moves the player one axis at a time so it slides along walls. */
-function movePlayer(x: number, y: number, input: InputState, dt: number): { x: number; y: number } {
+function movePlayer(map: GameMap, x: number, y: number, input: InputState, dt: number): { x: number; y: number } {
   let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
   if (dx !== 0 && dy !== 0) {
@@ -45,22 +47,22 @@ function movePlayer(x: number, y: number, input: InputState, dt: number): { x: n
     Math.ceil(Math.min(Math.abs(distance), extent) / MAX_SUBSTEP);
 
   let nx = x;
-  const xSteps = stepsFor(dx * PLAYER_SPEED * dt, ROUND_MAP.width);
+  const xSteps = stepsFor(dx * PLAYER_SPEED * dt, map.width);
   for (let i = 0; i < xSteps; i++) {
-    const length = Math.min(Math.abs(dx * PLAYER_SPEED * dt), ROUND_MAP.width) / xSteps;
-    nx = clamp(nx + Math.sign(dx) * length, half, ROUND_MAP.width - half);
-    for (const wall of ROUND_MAP.walls) {
+    const length = Math.min(Math.abs(dx * PLAYER_SPEED * dt), map.width) / xSteps;
+    nx = clamp(nx + Math.sign(dx) * length, half, map.width - half);
+    for (const wall of map.walls) {
       if (!squareOverlapsRect(nx, y, PLAYER_SIZE, wall)) continue;
       nx = dx > 0 ? wall.x - half : wall.x + wall.w + half;
     }
   }
 
   let ny = y;
-  const ySteps = stepsFor(dy * PLAYER_SPEED * dt, ROUND_MAP.height);
+  const ySteps = stepsFor(dy * PLAYER_SPEED * dt, map.height);
   for (let i = 0; i < ySteps; i++) {
-    const length = Math.min(Math.abs(dy * PLAYER_SPEED * dt), ROUND_MAP.height) / ySteps;
-    ny = clamp(ny + Math.sign(dy) * length, half, ROUND_MAP.height - half);
-    for (const wall of ROUND_MAP.walls) {
+    const length = Math.min(Math.abs(dy * PLAYER_SPEED * dt), map.height) / ySteps;
+    ny = clamp(ny + Math.sign(dy) * length, half, map.height - half);
+    for (const wall of map.walls) {
       if (!squareOverlapsRect(nx, ny, PLAYER_SIZE, wall)) continue;
       ny = dy > 0 ? wall.y - half : wall.y + wall.h + half;
     }
@@ -69,10 +71,15 @@ function movePlayer(x: number, y: number, input: InputState, dt: number): { x: n
 }
 
 /** Moves a drone along its closed path at constant speed. */
-export function moveDrone(drone: Drone, path: readonly { x: number; y: number }[], dt: number): Drone {
+export function moveDrone(
+  drone: Drone,
+  path: readonly { x: number; y: number }[],
+  dt: number,
+  speed: number,
+): Drone {
   let { x, y, target } = drone;
   if (path.length === 0) return drone;
-  let remaining = DRONE_SPEED * dt;
+  let remaining = speed * dt;
 
   // Whole laps bring the drone back to the same spot: drop them first.
   let lap = 0;
@@ -112,15 +119,16 @@ function finishRound(state: GameState): GameState {
 }
 
 function stepPlaying(state: GameState, input: InputState, dt: number): GameState {
-  const pos = movePlayer(state.x, state.y, input, dt);
-  const drones = state.drones.map((d, i) => moveDrone(d, ROUND_MAP.dronePaths[i] ?? [], dt));
+  const rules = LEVELS[state.level];
+  const pos = movePlayer(state.map, state.x, state.y, input, dt);
+  const drones = state.drones.map((d, i) => moveDrone(d, state.map.dronePaths[i] ?? [], dt, rules.droneSpeed));
   let timeLeft = Math.max(0, state.timeLeft - dt);
   let invulnerableLeft = Math.max(0, state.invulnerableLeft - dt);
   let hits = state.hits;
 
   const cores = state.cores.map(
     (taken, i) => {
-      const core = ROUND_MAP.cores[i];
+      const core = state.map.cores[i];
       return (
         taken ||
         (core !== undefined && circleTouchesSquare(core.x, core.y, CORE_RADIUS, pos.x, pos.y, PLAYER_SIZE))
@@ -134,8 +142,8 @@ function stepPlaying(state: GameState, input: InputState, dt: number): GameState
     drones.some((d) => circleTouchesSquare(d.x, d.y, DRONE_RADIUS, pos.x, pos.y, PLAYER_SIZE))
   ) {
     hits += 1;
-    timeLeft = Math.max(0, timeLeft - HIT_PENALTY_SECONDS);
     invulnerableLeft = INVULNERABILITY_SECONDS;
+    if (hits < rules.maxHits) timeLeft = Math.max(0, timeLeft - HIT_PENALTY_SECONDS);
   }
 
   const next: GameState = {
@@ -149,7 +157,26 @@ function stepPlaying(state: GameState, input: InputState, dt: number): GameState
     invulnerableLeft,
     phaseTime: state.phaseTime + dt,
   };
-  return timeLeft <= 0 || cores.every(Boolean) ? finishRound(next) : next;
+  return timeLeft <= 0 || hits >= rules.maxHits || cores.every(Boolean) ? finishRound(next) : next;
+}
+
+function stepSelect(state: GameState, input: InputState, dt: number): GameState {
+  const phaseTime = state.phaseTime + dt;
+  if (!anyKey(input)) {
+    if (phaseTime >= SELECT_SECONDS) return startRound(state.level, state.seed);
+    return { ...state, phaseTime, released: true };
+  }
+  if (!state.released) return { ...state, phaseTime };
+  const move = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  if (move !== 0) {
+    const index = LEVEL_IDS.indexOf(state.level) + move;
+    const level = LEVEL_IDS[index];
+    // At the edge of the list nothing happens, not even to the countdown.
+    if (level === undefined) return { ...state, phaseTime };
+    return { ...createState(state.seed, level), phase: 'select', phaseTime: 0, released: false };
+  }
+  if (input.left || input.right) return startRound(state.level, state.seed);
+  return { ...state, phaseTime };
 }
 
 /** Advances the game by `dt` seconds. Pure: returns a new state. */
@@ -159,16 +186,18 @@ export function step(state: GameState, input: InputState, dt: number): GameState
   switch (state.phase) {
     case 'title':
       if (!pressed) return { ...state, phaseTime: state.phaseTime + safeDt, released: true };
-      if (state.released) return startRound();
+      if (state.released) return { ...state, phase: 'select', phaseTime: 0, released: false };
       return { ...state, phaseTime: state.phaseTime + safeDt };
+    case 'select':
+      return stepSelect(state, input, safeDt);
     case 'playing':
       return stepPlaying(state, input, safeDt);
     case 'end': {
       const phaseTime = state.phaseTime + safeDt;
       // A release only counts once the lock is over.
       const released = state.released || (!pressed && phaseTime >= END_LOCK_SECONDS);
-      if (phaseTime >= END_AUTO_RETURN_SECONDS) return createState();
-      if (pressed && released && phaseTime >= END_LOCK_SECONDS) return createState();
+      if (phaseTime >= END_AUTO_RETURN_SECONDS) return createState(nextSeed(state.seed));
+      if (pressed && released && phaseTime >= END_LOCK_SECONDS) return createState(nextSeed(state.seed));
       return { ...state, phaseTime, released };
     }
     case 'naming':
