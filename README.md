@@ -3,6 +3,8 @@
 A cooperative mini game for an esports booth: one player moves in a dark map and sees only a circle of light, while the coach sees the whole map in another window and guides by voice. *One sees. One moves. Talk.*
 Today there are four levels on a new generated map every game, with the circle of light around the player, a coach window that mirrors the game live through `BroadcastChannel`, a `split` mode that shows both views in one window, a `solo` mode where an automatic caller plays the coach, a demo that plays by itself on the title screen, and a leaderboard with names, saved in the browser and shown in a `board` window.
 
+Play online: https://matteopratesi.github.io/shotcaller/ (published from `main` with GitHub Actions).
+
 ## Getting started
 
 ```sh
@@ -12,6 +14,12 @@ npm run dev
 
 Press an arrow key on the title screen to open the level choice. Move with the arrow keys and collect the 3 cores before the time runs out, avoiding the patrol drones: each hit costs 5 seconds (at Death mode one hit ends the round).
 After the round, press an arrow key again (or wait) to return to the title, where the level is back to Normal; a key held from the previous game never starts anything.
+
+## Controls
+
+- **Keyboard:** the arrow keys, as described above. In the names screen, Enter confirms and Esc skips.
+- **Gamepad:** the d-pad or the left stick moves. `A` counts as an arrow key on the title, in the level choice and at the end of a game; in the names screen `A` confirms and `B` skips.
+- **Touch:** put a finger down and drag to move. Outside the game a tap counts as an arrow key, and in the names screen it confirms. The mouse does not move.
 
 ## Levels
 
@@ -48,7 +56,7 @@ The windows must belong to the same browser (same profile): `BroadcastChannel` d
 
 ## Solo mode
 
-Open `index.html?role=solo`, or press **Play solo** on the title of the player window (next to **Open coach window**). During the round the window is split in two. On the left is the player's view, the dark map with the circle of light, with nothing drawn over it. On the right is a fixed panel, 22% of the window wide, at least 220 CSS pixels as long as that does not exceed half of the window, and never wider than half of the window (so the map stays visible in a narrow window), with a thin line between it and the map. From the top it shows a small `SOLO` label, the timer, the cores taken, and in the middle what the automatic caller says: `LEFT`, `RIGHT`, `UP` or `DOWN` with an arrow, `WAIT` at the last place where stopping is still safe before a drone crosses the way (a direction away from the drone, shown at once, only when stopping is not enough), `GO` when the way is free again. In the demo the bottom of the panel reads "DEMO" and "Press an arrow key to play". Each direction stays on screen at least 0.8 seconds, and `WAIT` shows at once. The title and the end screen use the whole window. The caller knows only what a coach would see (the game state), and the end screen says that it was a solo game.
+Open `index.html?role=solo`, or press **Play solo** on the title of the player window (next to **Open coach window**). During the round the window is split in two. On the left is the player's view, the dark map with the circle of light, with nothing drawn over it. On the right is a fixed panel, 22% of the window wide, at least 220 CSS pixels as long as that does not exceed half of the window, and never wider than half of the window (so the map stays visible in a narrow window), with a thin line between it and the map. From the top it shows a small `SOLO` label, the timer, the cores taken, and in the middle what the automatic caller says: `LEFT`, `RIGHT`, `UP` or `DOWN` with an arrow, `WAIT` at the last place where stopping is still safe before a drone crosses the way (a direction away from the drone, shown at once, only when stopping is not enough), `GO` when the way is free again. In the demo the bottom of the panel reads "DEMO" and "Press an arrow key or tap to play". Each direction stays on screen at least 0.8 seconds, and `WAIT` shows at once. The title and the end screen use the whole window. The caller knows only what a coach would see (the game state), and the end screen says that it was a solo game.
 
 ## Names and leaderboard
 
@@ -66,7 +74,7 @@ Scores are saved only in this browser, on this PC, in `localStorage` under the k
 
 ## Demo
 
-On the title screen of the `player`, `solo` and `split` roles, after 20 seconds without any key, a bot plays a real round at Normal: the screen shows "DEMO" and "Press an arrow key to play". An arrow key stops the demo and goes back to the title; to play, release the key and press it again. When the round ends the usual end screen follows, then the title, and after another 20 seconds a new demo. A coach window shows the demo like any other game.
+On the title screen of the `player`, `solo` and `split` roles, after 20 seconds without any key, a bot plays a real round at Normal: the screen shows "DEMO" and "Press an arrow key or tap to play". An arrow key stops the demo and goes back to the title; to play, release the key and press it again. When the round ends the usual end screen follows, then the title, and after another 20 seconds a new demo. A coach window shows the demo like any other game.
 
 ## The bot
 
@@ -78,6 +86,17 @@ The drones are deterministic, so the caller does not react to them: it plays the
 
 `?soak=1` (roles `player` and `solo` only) plays the demo again and again, 20 times faster (more steps per frame). A box shows the games played, the average time per frame over the last 60 frames and, if the browser exposes it, the JS memory in use. Without `?soak=1` nothing changes.
 
+## Accessibility
+
+- Texts have a contrast of at least 4.5:1 on the background; walls, drones, cores and the player have at least 3:1. The tests check this.
+- Drones, cores and the player are also told apart by shape: a red disc with a dark X, a diamond, a square.
+- The player never blinks: while invulnerable it is semi-transparent with an outline.
+- With the system "reduce motion" preference, the naming cursor does not blink.
+
+## Sound
+
+The sounds are synthesized in the browser: there are no audio files. They play when a core is taken, on a hit, on each tick of the level-choice countdown, when the level changes, when a round starts, and when a round ends, won or out of time. They play only in the window that plays, and never during the demo. **M** turns them on and off (not while the names are being typed). The sound starts after the first key press, click or tap: browsers do not let a gamepad button start it. The choice stays in the browser.
+
 ## Test and build
 
 ```sh
@@ -88,6 +107,8 @@ npm run build
 ```
 
 `npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level with the bot alone and on 20 maps per level for each style of fake player, and takes about 1.5 minutes (76 s measured). It sets an environment variable, so it needs a POSIX shell.
+
+Pull requests run typecheck, tests and build (`CI`).
 
 The static build is written to `dist/` (`npm run preview` serves it).
 

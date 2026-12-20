@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from './palette';
 import { LEVELS, LEVEL_IDS, coresTaken, type GameState } from '../game';
 import type { CallWord } from '../bot';
 import { DEMO_LABEL, DEMO_PROMPT, drawArrow, drawPause, wordLabel } from './caller';
@@ -77,7 +78,7 @@ export function soloLayout(w: number, h: number, dpr: number, measure: Measure):
 }
 
 function wordColor(word: CallWord): string {
-  return word === 'wait' ? '#ff4d5e' : word === 'go' ? '#4dffd0' : '#ffd34d';
+  return word === 'wait' ? COLORS.drone : word === 'go' ? COLORS.core : COLORS.player;
 }
 
 function drawPanel(
@@ -92,12 +93,12 @@ function drawPanel(
   const h = panel.height;
   c.fillStyle = DARK;
   c.fillRect(panel.x, 0, panel.width, h);
-  c.fillStyle = '#5b6a8f';
+  c.fillStyle = COLORS.wall;
   c.fillRect(panel.x, 0, Math.max(1, Math.round(panel.width / 220)), h);
 
-  text(c, SOLO_LABEL, cx, h * 0.05, t.label, '#8a91a5', 'bold');
-  text(c, String(Math.ceil(state.timeLeft)), cx, h * 0.05 + t.label * 0.5 + t.timer * 0.7, t.timer, '#ffffff', 'bold');
-  text(c, `${coresTaken(state)}/${state.cores.length}`, cx, h * 0.05 + t.label + t.timer * 1.5, t.cores, '#4dffd0', 'bold');
+  text(c, SOLO_LABEL, cx, h * 0.05, t.label, COLORS.textSoft, 'bold');
+  text(c, String(Math.ceil(state.timeLeft)), cx, h * 0.05 + t.label * 0.5 + t.timer * 0.7, t.timer, COLORS.white, 'bold');
+  text(c, `${coresTaken(state)}/${state.cores.length}`, cx, h * 0.05 + t.label + t.timer * 1.5, t.cores, COLORS.core, 'bold');
   drawLevelName(c, state, cx, h * 0.05 + t.label + t.timer * 1.5 + t.cores * 0.9, t.level);
 
   if (word !== null) {
@@ -115,8 +116,8 @@ function drawPanel(
   }
 
   if (demo) {
-    text(c, DEMO_LABEL, cx, h - h * 0.09 - t.demoPrompt, t.demoLabel, '#ff4d5e', 'bold');
-    text(c, DEMO_PROMPT, cx, h - h * 0.05, t.demoPrompt, '#ffffff', 'bold');
+    text(c, DEMO_LABEL, cx, h - h * 0.09 - t.demoPrompt, t.demoLabel, COLORS.drone, 'bold');
+    text(c, DEMO_PROMPT, cx, h - h * 0.05, t.demoPrompt, COLORS.white, 'bold');
   }
 }
 

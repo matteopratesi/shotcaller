@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createSound, loadSoundOn, saveSoundOn, soundEvents, type Sound } from './audio';
 import { EMPTY_HOLD, botStep, createBotMemory, gridFor, type BotMemory, type WordHold } from './bot';
 import { advanceDemo, createDemo, type Demo } from './demo';
-import { ROUND_MAP, coresTaken, createState, enterNaming, nextSeed, startRoundOn, step, type GameState } from './game';
+import { NO_INPUT, ROUND_MAP, coresTaken, createState, enterNaming, nextSeed, startRoundOn, step, type GameState } from './game';
+import { combineInputs } from './input/combine';
+import { createGamepadInput } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
-import { drawDemoOverlay, drawNaming, drawNotice, render, renderCoach, renderSolo, renderSplit } from './render';
+import { createTouchInput } from './input/touch';
+import { drawDemoOverlay, drawNaming, drawNotice, drawSoundLine, drawStick, render, renderCoach, renderSolo, renderSplit } from './render';
 import { createBoard, type BoardController } from './board';
 import { parseBoardEdit, parseBoardLevel, parseRole, parseSeed, parseSoak } from './role';
 import {
@@ -36,11 +40,14 @@ import {
 import { createCoachButton } from './ui/coachButton';
 import { createSoakPanel } from './ui/soakPanel';
 
+const STEADY_CURSOR =
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
 const COACH_KEY_WARNING_MS = 3000;
 const CLICK_TO_PLAY = 'Click here to play';
 const KEYBOARD_ON_COACH = 'The keyboard is on the coach window: click the player window';
+const TAP_PULSE_STEPS = 6;
 
 const role = parseRole(window.location.search);
 const soak = parseSoak(window.location.search, role);
@@ -64,7 +71,12 @@ function openTransport(): Transport | null {
 
 const windowId = createWindowId();
 const keyboard = role === 'coach' || role === 'board' ? null : createKeyboardInput();
+const playsLocally = role === 'player' || role === 'split' || role === 'solo';
+const gamepad = playsLocally && !soak ? createGamepadInput() : null;
+const touch = playsLocally && !soak ? createTouchInput(canvas) : null;
 const storage = browserStorage();
+const sound: Sound | null = playsLocally && !soak ? createSound() : null;
+sound?.setOn(loadSoundOn(storage));
 const gameMode: Mode = role === 'solo' ? 'solo' : 'duo';
 const board: BoardController | null =
   role === 'board' ? createBoard(canvas, storage, () => Date.now(), window, parseBoardLevel(window.location.search), parseBoardEdit(window.location.search)) : null;
@@ -99,6 +111,7 @@ let namingPending = false;
 let namingSaved = false;
 let namingStored = false;
 let placeText: string | null = null;
+let tapSteps = 0;
 
 function resize(): void {
   const dpr = window.devicePixelRatio || 1;
@@ -121,7 +134,20 @@ const onNameKey = (e: KeyboardEvent): void => {
   namingEntry = namingKey(namingEntry, e.key, e.repeat);
   saveNamesOnce();
 };
+const onUnlock = (): void => sound?.unlock();
+const onSoundKey = (e: KeyboardEvent): void => {
+  if (sound === null || state.phase === 'naming') return;
+  if (e.key !== 'm' && e.key !== 'M') return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  sound.setOn(!sound.isOn());
+  saveSoundOn(storage, sound.isOn());
+};
 window.addEventListener('resize', resize);
+if (sound !== null) {
+  window.addEventListener('keydown', onUnlock);
+  window.addEventListener('pointerdown', onUnlock);
+  window.addEventListener('keydown', onSoundKey);
+}
 if (keyboard !== null && !soak) window.addEventListener('keydown', onNameKey);
 window.addEventListener('focus', onFocus);
 window.addEventListener('blur', onBlur);
@@ -195,15 +221,42 @@ function earnsNames(finished: GameState, wasDemo: boolean): boolean {
   );
 }
 
+/** Taps and pad buttons, once per frame: they confirm names, or press "right" for a moment elsewhere. */
+function takeActions(): void {
+  const tap = touch?.takeTap() ?? false;
+  const action = gamepad?.takeAction() ?? null;
+  if (action !== null) sound?.unlock();
+  if (state.phase === 'naming' && namingEntry !== null) {
+    if (tap || action === 'confirm') namingEntry = namingKey(namingEntry, 'Enter', false);
+    else if (action === 'skip') namingEntry = namingKey(namingEntry, 'Escape', false);
+    else return;
+    saveNamesOnce();
+    return;
+  }
+  const phase = state.phase;
+  if ((phase === 'title' || phase === 'select' || phase === 'end' || demo.active) && (tap || action === 'confirm')) {
+    tapSteps = TAP_PULSE_STEPS;
+  }
+}
+
 function advance(): void {
   if (keyboard === null) return;
+  takeActions();
   const maxAccumulated = STEP_SECONDS * MAX_STEPS_PER_FRAME * speed;
   if (accumulator > maxAccumulated) accumulator = maxAccumulated;
   while (accumulator >= STEP_SECONDS) {
-    const frame = advanceDemo(demo, state, keyboard.read(), STEP_SECONDS);
+    const pulse = { ...NO_INPUT, right: tapSteps > 0 };
+    if (tapSteps > 0) tapSteps -= 1;
+    const input = combineInputs(keyboard.read(), gamepad?.read() ?? NO_INPUT, touch?.read() ?? NO_INPUT, pulse);
+    const demoBefore = demo.active;
+    const stateBefore = state;
+    const frame = advanceDemo(demo, state, input, STEP_SECONDS);
     demo = frame.demo;
     const before = frame.state.phase;
     state = soakMap(step(frame.state, frame.input, STEP_SECONDS));
+    if (sound !== null && !demoBefore && !frame.demo.active) {
+      for (const id of soundEvents(stateBefore, state)) sound.play(id);
+    }
     warmGrid();
     if (before === 'playing' && state.phase === 'end') {
       gamesPlayed += 1;
@@ -257,8 +310,9 @@ function frame(now: number): void {
     const view = localTracker.view(now);
     renderSplit(ctx, state, view.trail, w, h, (c, bw, bh) => {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
-      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh);
+      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh, STEADY_CURSOR);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
+      if (sound !== null && state.phase === 'title') drawSoundLine(c, sound.isOn(), bw, bh);
     });
   } else {
     if (role === 'solo') {
@@ -267,10 +321,13 @@ function frame(now: number): void {
       render(ctx, state, w, h);
       if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
     }
-    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h);
+    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h, STEADY_CURSOR);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
+    if (sound !== null && state.phase === 'title') drawSoundLine(ctx, sound.isOn(), w, h);
     coachButton?.setVisible(state.phase === 'title');
   }
+  const stick = touch?.stick() ?? null;
+  if (stick !== null) drawStick(ctx, stick, window.devicePixelRatio || 1);
   frameMeter.add(performance.now() - workStart);
   soakPanel?.update({ games: gamesPlayed, frameMillis: frameMeter.average() });
   frameId = requestAnimationFrame(frame);
@@ -280,6 +337,7 @@ frameId = requestAnimationFrame(frame);
 function dispose(): void {
   cancelAnimationFrame(frameId);
   keyboard?.dispose();
+  touch?.dispose();
   board?.dispose();
   playerLink?.dispose();
   coachLink?.dispose();
@@ -290,6 +348,9 @@ function dispose(): void {
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('keydown', onCoachKey);
   window.removeEventListener('keydown', onNameKey);
+  window.removeEventListener('keydown', onUnlock);
+  window.removeEventListener('pointerdown', onUnlock);
+  window.removeEventListener('keydown', onSoundKey);
 }
 
 if (import.meta.hot) {

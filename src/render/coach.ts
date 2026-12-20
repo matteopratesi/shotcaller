@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from './palette';
 import {
   LEVELS,
   coresTaken,
@@ -63,8 +64,8 @@ function drawLightOutline(c: CanvasRenderingContext2D, state: GameState, view: V
 
 function drawCoachHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
   drawHudBand(c, state, w, h, [
-    { value: `Cores ${coresTaken(state)}/${state.cores.length}`, color: '#4dffd0' },
-    { value: `Score ${state.score}`, color: '#ffd34d' },
+    { value: `Cores ${coresTaken(state)}/${state.cores.length}`, color: COLORS.core },
+    { value: `Score ${state.score}`, color: COLORS.player },
   ]);
 }
 
@@ -87,8 +88,8 @@ export function renderCoach(
   }
   const u = Math.min(w, h * 1.6) / 100;
   if (state.phase === 'title') {
-    text(c, 'SHOTCALLER', w / 2, h * 0.4, u * 10, '#ffd34d', 'bold');
-    text(c, COACH_TITLE, w / 2, h * 0.55, u * 2.4, '#d7dbe6');
+    text(c, 'SHOTCALLER', w / 2, h * 0.4, u * 10, COLORS.player, 'bold');
+    text(c, COACH_TITLE, w / 2, h * 0.55, u * 2.4, COLORS.text);
     return;
   }
   if (state.phase === 'select') {
@@ -101,7 +102,7 @@ export function renderCoach(
   }
   if (state.phase === 'naming') {
     drawEnd(c, state, w, h, false);
-    text(c, COACH_NAMING, w / 2, h * 0.82, u * 3, '#4dffd0', 'bold');
+    text(c, COACH_NAMING, w / 2, h * 0.82, u * 3, COLORS.core, 'bold');
     return;
   }
   const view = fitView(state.map, w, h, hudBand(h));

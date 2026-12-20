@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from '../render/palette';
 import type { Role } from '../role';
 
 export const COACH_WINDOW_NAME = 'shotcaller-coach';
@@ -32,10 +33,10 @@ function styleButton(button: HTMLButtonElement): void {
   Object.assign(button.style, {
     font: 'bold 18px system-ui, sans-serif',
     padding: '10px 22px',
-    border: '2px solid #ffd34d',
+    border: `2px solid ${COLORS.player}`,
     borderRadius: '8px',
-    background: '#1b2133',
-    color: '#ffd34d',
+    background: COLORS.floor,
+    color: COLORS.player,
     cursor: 'pointer',
   });
 }
@@ -56,7 +57,7 @@ export function createCoachButton(parent: HTMLElement = document.body): CoachBut
     alignItems: 'center',
     gap: '10px',
     font: '16px system-ui, sans-serif',
-    color: '#8a91a5',
+    color: COLORS.textSoft,
     textAlign: 'center',
     padding: '0 16px',
   });
@@ -77,7 +78,7 @@ export function createCoachButton(parent: HTMLElement = document.body): CoachBut
   hint.style.margin = '0';
   const blocked = document.createElement('p');
   blocked.textContent = BOARD_BLOCKED;
-  Object.assign(blocked.style, { margin: '0', color: '#ff4d5e', display: 'none' });
+  Object.assign(blocked.style, { margin: '0', color: COLORS.drone, display: 'none' });
   box.append(row, hint, blocked);
   parent.append(box);
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from './palette';
 import { LEVELS, type LevelId } from '../game';
 import { formatRow, type Score } from '../scores';
 import { DARK, levelColor, text } from './draw';
@@ -109,16 +110,16 @@ export function drawBoard(
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
   const u = Math.min(w, h * 1.6) / 100;
-  text(c, BOARD_TITLE, w / 2, h * 0.06, u * TITLE_UNITS, '#ffd34d', 'bold');
+  text(c, BOARD_TITLE, w / 2, h * 0.06, u * TITLE_UNITS, COLORS.player, 'bold');
   const { levelName } = boardLayout(lists, w, h);
   text(c, levelName.label, levelName.x, levelName.y, levelName.font, levelColor({ level: lists.level }), 'bold');
   const empty = lists.today.length === 0 && lists.all.length === 0 && lists.solo.length === 0;
   if (empty) {
-    text(c, BOARD_EMPTY, w / 2, h / 2, u * 4, '#d7dbe6', 'bold');
+    text(c, BOARD_EMPTY, w / 2, h / 2, u * 4, COLORS.text, 'bold');
     return;
   }
   const layout = boardLayout(lists, w, h);
-  for (const header of layout.headers) text(c, header.label, header.x, header.y, header.font, '#8a91a5', 'bold');
+  for (const header of layout.headers) text(c, header.label, header.x, header.y, header.font, COLORS.textSoft, 'bold');
   for (const row of layout.rows) {
     const fresh = highlighted.has(row.score.id);
     const chosen = isSelected(row, selected);
@@ -133,10 +134,10 @@ export function drawBoard(
     const room = row.width * 0.96;
     if (natural > room) font *= room / natural;
     c.font = `bold ${font}px system-ui, sans-serif`;
-    c.fillStyle = fresh ? '#4dffd0' : row.rank === 1 ? '#ffd34d' : '#ffffff';
+    c.fillStyle = fresh ? COLORS.core : row.rank === 1 ? COLORS.player : COLORS.white;
     c.textAlign = 'left';
     c.textBaseline = 'middle';
     c.fillText(label, row.x + row.width * 0.02, row.y + row.height * 0.46);
   }
-  if (editable) text(c, BOARD_HINT, w * 0.75, h * 0.93, u * 1.4, '#5b6a8f');
+  if (editable) text(c, BOARD_HINT, w * 0.75, h * 0.93, u * 1.4, COLORS.textSoft);
 }
