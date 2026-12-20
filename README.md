@@ -106,7 +106,7 @@ npm run soak
 npm run build
 ```
 
-`npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level with the bot alone and on 20 maps per level for each style of fake player, and takes about 1.5 minutes (76 s measured). It sets an environment variable, so it needs a POSIX shell.
+`npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level with the bot alone and on 20 maps per level for each style of fake player, and takes about 2.5 minutes (153 s measured). It sets an environment variable, so it needs a POSIX shell.
 
 Pull requests run typecheck, tests and build (`CI`).
 

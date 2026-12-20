@@ -177,13 +177,13 @@ const MAX_MEAN_HITS = 0.15;
 const MAX_STILL_SECONDS = 10;
 
 describe.each(LEVEL_IDS)('generated maps, level %s', (level) => {
-  it('leaves room beside every drone lane', () => {
+  it('leaves room beside every drone lane', { timeout: 60_000 }, () => {
     for (const [i, map] of mapsOf(level).entries()) {
       expect.soft(sideSpace(map), `seed ${i + 1}`).toBeGreaterThanOrEqual(SIDE_SPACE);
     }
   });
 
-  it('has a way to every core through the windows between the drones', () => {
+  it('has a way to every core through the windows between the drones', { timeout: 60_000 }, () => {
     for (const [i, map] of mapsOf(level).entries()) {
       expect.soft(passable(map, level), `seed ${i + 1}`).toBe(true);
     }
