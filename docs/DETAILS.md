@@ -1,6 +1,6 @@
 # Shotcaller: details
 
-The short version is in the [README](../README.md); this file has the details.
+The short version is in the [README](../README.md); this file has the details. In the code and in this file the batteries are called cores and the bugs drones.
 
 ## Maps
 

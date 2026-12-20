@@ -12,7 +12,7 @@ Booth games are often aim or reflex tests for one person (the category page itse
 
 ## The idea
 
-Shotcaller is an asymmetric cooperative game for two. The player sees only a circle of light and can only move. The coach sees the whole map and can only talk. The goal is simple: take 3 cores before the time runs out and avoid the patrol drones. Each drone hit costs 5 seconds, and at Death mode one hit ends the round. The skill it trains is communication under pressure: short and clear directions, when to stop, when to go.
+Shotcaller is an asymmetric cooperative game for two. The player, a little robot, sees only a circle of light and can only move. The coach sees the whole map and can only talk. The goal is simple: take 3 batteries before the time runs out and avoid the bugs on patrol. Each bug hit costs 5 seconds, and at Death mode one hit ends the round. The skill it trains is communication under pressure: short and clear directions, when to stop, when to go.
 
 ## How it answers each request
 
