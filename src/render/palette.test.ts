@@ -13,6 +13,13 @@ describe('contrastRatio', () => {
   });
 });
 
+describe('detail shades', () => {
+  it('are in the palette', () => {
+    expect(COLORS.playerShade).toBe('#e0b52e');
+    expect(COLORS.droneShade).toBe('#d93a4a');
+  });
+});
+
 describe('palette contrast', () => {
   it('walls read against the floor', () => atLeast(COLORS.wall, COLORS.floor, 3));
   it('core, drone and player read against the floor', () => {

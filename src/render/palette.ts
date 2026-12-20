@@ -5,6 +5,8 @@ export const COLORS = {
   core: '#4dffd0',
   drone: '#ff4d5e',
   player: '#ffd34d',
+  playerShade: '#e0b52e',
+  droneShade: '#d93a4a',
   white: '#ffffff',
   text: '#d7dbe6',
   textSoft: '#8a91a5',

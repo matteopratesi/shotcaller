@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { COLORS } from './palette';
+import { drawBattery, drawBug, drawRobot } from './sprites';
 import {
   CORE_RADIUS,
   DRONE_RADIUS,
@@ -155,7 +156,7 @@ export function drawEnd(
   text(c, `Score ${state.score}`, w / 2, h * 0.25, u * 8, COLORS.player, 'bold');
   if (solo) text(c, 'Solo game', w / 2, h * 0.33, u * 2.6, COLORS.core, 'bold');
   const lines = [
-    `Cores ${taken}/${state.cores.length}`,
+    `Batteries ${taken}/${state.cores.length}`,
     `Seconds left ${Math.floor(state.timeLeft)}`,
     `Hits taken ${state.hits}`,
   ];
@@ -177,35 +178,24 @@ export function drawWorld(c: CanvasRenderingContext2D, state: GameState, view: V
     if (state.cores[i]) return;
     const cx = ox + core.x * scale;
     const cy = oy + core.y * scale;
-    const r = CORE_RADIUS * scale * 1.2;
-    c.fillStyle = COLORS.core;
-    c.beginPath();
-    c.moveTo(cx, cy - r);
-    c.lineTo(cx + r, cy);
-    c.lineTo(cx, cy + r);
-    c.lineTo(cx - r, cy);
-    c.closePath();
-    c.fill();
+    drawBattery(c, cx, cy, CORE_RADIUS * scale);
   });
-  c.fillStyle = DRONE_COLOR;
-  for (const drone of state.drones) {
-    c.beginPath();
+  state.drones.forEach((drone, i) => {
     const dx = ox + drone.x * scale;
     const dy = oy + drone.y * scale;
-    const r = DRONE_RADIUS * scale;
-    c.arc(dx, dy, r, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = COLORS.background;
-    c.lineWidth = Math.max(1, r * 0.2);
-    c.stroke();
-    c.beginPath();
-    c.moveTo(dx - r * 0.45, dy - r * 0.45);
-    c.lineTo(dx + r * 0.45, dy + r * 0.45);
-    c.moveTo(dx + r * 0.45, dy - r * 0.45);
-    c.lineTo(dx - r * 0.45, dy + r * 0.45);
-    c.stroke();
-    c.fillStyle = DRONE_COLOR;
-  }
+    drawBug(c, dx, dy, DRONE_RADIUS * scale, bugAngle(state, i));
+  });
+}
+
+/** Direction from drone `i` to the path point it is heading to; 0 if missing or on the drone. */
+export function bugAngle(state: GameState, i: number): number {
+  const drone = state.drones[i];
+  const point = drone ? state.map.dronePaths[i]?.[drone.target] : undefined;
+  if (!drone || !point) return 0;
+  const ddx = point.x - drone.x;
+  const ddy = point.y - drone.y;
+  if (ddx === 0 && ddy === 0) return 0;
+  return Math.atan2(ddy, ddx);
 }
 
 /** Covers everything with darkness except a soft-edged circle around the player. */
@@ -227,22 +217,13 @@ function drawDarkness(
 }
 
 export function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: View): void {
-  const size = PLAYER_SIZE * view.scale;
-  const x = view.ox + state.x * view.scale - size / 2;
-  const y = view.oy + state.y * view.scale - size / 2;
-  c.fillStyle = COLORS.player;
-  if (state.invulnerableLeft > 0) {
-    c.save();
-    c.globalAlpha = 0.4;
-    c.fillRect(x, y, size, size);
-    c.globalAlpha = 1;
-    c.strokeStyle = COLORS.player;
-    c.lineWidth = Math.max(1, size * 0.15);
-    c.strokeRect(x, y, size, size);
-    c.restore();
-    return;
-  }
-  c.fillRect(x, y, size, size);
+  drawRobot(
+    c,
+    view.ox + state.x * view.scale,
+    view.oy + state.y * view.scale,
+    PLAYER_SIZE * view.scale,
+    state.invulnerableLeft > 0,
+  );
 }
 
 /** Colour of the level name: the colour of the drones at death mode, else the secondary text colour. */

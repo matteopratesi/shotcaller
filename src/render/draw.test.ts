@@ -1,9 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const sprites = vi.hoisted(() => ({ bugs: 0, batteries: 0, angles: [] as number[] }));
+vi.mock('./sprites', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./sprites')>();
+  return {
+    ...real,
+    drawBug: (...args: Parameters<typeof real.drawBug>) => {
+      sprites.bugs++;
+      sprites.angles.push(args[4]);
+      real.drawBug(...args);
+    },
+    drawBattery: (...args: Parameters<typeof real.drawBattery>) => {
+      sprites.batteries++;
+      real.drawBattery(...args);
+    },
+  };
+});
 import { ROUND_MAP, createState } from '../game';
 import { renderCoach } from './coach';
 import { drawNaming } from './naming';
-import { COACH_SELECT, SELECT_HELP, TITLE_PROMPT, drawSoundLine, fitView, hudBand, drawPlayer, drawWorld, hudLayout, render, selectCount } from './draw';
+import { COACH_SELECT, SELECT_HELP, TITLE_PROMPT, drawSoundLine, fitView, hudBand, drawPlayer, bugAngle, drawWorld, hudLayout, render, selectCount } from './draw';
 
 /** A canvas context that records the text drawn on it. */
 function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
@@ -21,6 +38,11 @@ function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
     },
   });
   return { c: c as unknown as CanvasRenderingContext2D, texts };
+}
+
+function rotations(): { c: CanvasRenderingContext2D } {
+  sprites.angles = [];
+  return counter();
 }
 
 function counter(): { c: CanvasRenderingContext2D; calls: Record<string, number> } {
@@ -50,10 +72,30 @@ describe('accessible shapes', () => {
       expect(calls.fillRect).toBeGreaterThan(0);
     }
   });
-  it('draws drones as discs and cores without arcs', () => {
-    const { c, calls } = counter();
-    drawWorld(c, createState(1, 'hard'), view);
-    expect(calls.arc).toBe(4);
+  it('draws a bug for every drone and a battery for every core not taken', () => {
+    const state = createState(1, 'hard');
+    const taken = { ...state, cores: state.cores.map((_, i) => i === 0) };
+    for (const [st, batteries] of [
+      [state, state.cores.length],
+      [taken, state.cores.length - 1],
+    ] as const) {
+      sprites.bugs = 0;
+      sprites.batteries = 0;
+      drawWorld(counter().c, st, view);
+      expect(sprites.bugs).toBe(st.drones.length);
+      expect(sprites.batteries).toBe(batteries);
+    }
+  });
+  it('turns the bug towards its path point', () => {
+    const state = createState(1, 'hard');
+    const drone = state.drones[0]!;
+    const point = state.map.dronePaths[0]![drone.target]!;
+    expect(bugAngle(state, 0)).toBeCloseTo(Math.atan2(point.y - drone.y, point.x - drone.x), 9);
+    const same = { ...state, drones: [{ ...drone, x: point.x, y: point.y }, ...state.drones.slice(1)] };
+    expect(bugAngle(same, 0)).toBe(0);
+    const { c } = rotations();
+    drawWorld(c, same, view);
+    expect(sprites.angles[0]).toBe(0);
   });
   it('keeps the naming cursor steady', () => {
     for (const idle of [0, 0.6, 1.2]) {
@@ -85,6 +127,32 @@ describe('HUD band', () => {
         expect(view.ox).toBeGreaterThanOrEqual(-1e-9);
         expect(view.ox + ROUND_MAP.width * view.scale).toBeLessThanOrEqual(w + 1e-9);
         expect(view.oy + ROUND_MAP.height * view.scale).toBeLessThanOrEqual(h + 1e-9);
+      });
+
+      it('fits the longest coach HUD text in the side width', () => {
+        let font = 0;
+        const rights: number[] = [];
+        let left = 0;
+        const c = new Proxy({} as Record<string, unknown>, {
+          get: (t, k) => {
+            if (k === 'measureText') return (v: string) => ({ width: v.length * font * 0.6 });
+            if (k === 'fillText') return (v: string, x: number) => {
+              if (v.startsWith('Batteries')) left = x;
+              if (v.startsWith('Score')) rights.push(x + v.length * font * 0.6);
+            };
+            if (typeof k === 'string' && k in t) return t[k];
+            return () => undefined;
+          },
+          set: (t, k, v) => {
+            if (k === 'font') font = parseFloat(String(v).replace('bold ', ''));
+            t[String(k)] = v;
+            return true;
+          },
+        });
+        renderCoach(c as unknown as CanvasRenderingContext2D, { ...createState(1), phase: 'playing' as const }, [], w, h);
+        const l = hudLayout(w, h);
+        expect(left).toBeGreaterThanOrEqual(l.margin - 1e-6);
+        expect(rights[0]!).toBeLessThanOrEqual(l.margin + l.sideWidth + 1e-6);
       });
 
       it('centers the map in the space under the band', () => {
