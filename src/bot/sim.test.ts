@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { DRONE_SPEED, NO_INPUT, ROUND_MAP, startRound, startRoundOn, step, type GameState } from '../game';
+import { DRONE_SPEED, LEVELS, NO_INPUT, ROUND_MAP, startRound, startRoundOn, step, type GameState } from '../game';
 import { gridFor } from './grid';
 import { inputFor } from './bot';
 import { findRoute } from './route';
@@ -45,7 +45,7 @@ describe('droneTimeline', () => {
   it('matches the step of the game over 10 seconds on a generated map at hard', () => {
     const start = startRound('hard', 1);
     const timeline = droneTimeline(start);
-    expect(start.drones.length).toBe(4);
+    expect(start.drones.length).toBe(LEVELS.hard.drones);
     expect(timeline.count).toBe(start.drones.length);
     let state = start;
     let worst = 0;

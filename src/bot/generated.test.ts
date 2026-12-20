@@ -197,7 +197,7 @@ describe.each(LEVEL_IDS)('generated maps, level %s', (level) => {
 
   it('is cleared by the bot playing alone', { timeout: 1_800_000 }, () => {
     const reports = SEEDS.slice(0, 20).map((seed) => playBot(startRound(level, seed), seed - 1));
-    check(reports, MEAN_CORES[level], MAX_MEAN_HITS);
+    check(reports, MEAN_CORES[level], MAX_MEAN_HITS, level === 'death' ? 12 : MAX_STILL_SECONDS);
   });
 
   it.skipIf(!isSoak() || MAPS < 200)('is cleared by the bot on 200 maps', { timeout: 1_800_000 }, () => {

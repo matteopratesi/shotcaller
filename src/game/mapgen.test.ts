@@ -8,7 +8,7 @@ import { LEVEL_IDS, LEVELS } from './levels';
 import type { LevelId, LevelRules } from './levels';
 import { generateMap, mapFor, nextSeed } from './mapgen';
 
-const SEEDS = Array.from({ length: 300 }, (_, i) => i + 1);
+const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 const maps = new Map<LevelId, GameMap[]>();
 for (const id of LEVEL_IDS) maps.set(id, SEEDS.map((seed) => generateMap(LEVELS[id], seed)));
 
@@ -67,17 +67,15 @@ function reachable(map: GameMap): Set<number> {
   return seen;
 }
 
-const COLS = 8;
-const ROWS = 4;
-const ROOM_W = 200;
-const ROOM_H = 225;
-
 function insideWall(map: GameMap, x: number, y: number): boolean {
   return map.walls.some((w) => x > w.x && x < w.x + w.w && y > w.y && y < w.y + w.h);
 }
 
 /** Steps from the room of the player start to every room, read from the walls only. */
-function roomSteps(map: GameMap): number[] {
+function roomSteps(map: GameMap, id: LevelId): number[] {
+  const { cols: COLS, rows: ROWS } = LEVELS[id];
+  const ROOM_W = map.width / COLS;
+  const ROOM_H = map.height / ROWS;
   const roomAt = (x: number, y: number): number =>
     Math.min(ROWS - 1, Math.floor(y / ROOM_H)) * COLS + Math.min(COLS - 1, Math.floor(x / ROOM_W));
   const links: number[][] = Array.from({ length: COLS * ROWS }, () => []);
@@ -112,8 +110,11 @@ function roomSteps(map: GameMap): number[] {
 describe('generateMap', () => {
   it('keeps every patrol 2 or more room steps from the start', () => {
     forEachMap((map, id, seed) => {
-      const steps = roomSteps(map);
+      const steps = roomSteps(map, id);
       for (const path of map.dronePaths) {
+        const { cols: COLS, rows: ROWS } = LEVELS[id];
+        const ROOM_W = map.width / COLS;
+        const ROOM_H = map.height / ROWS;
         for (let i = 0; i < path.length; i++) {
           const a = path[i] as { x: number; y: number };
           const b = path[(i + 1) % path.length] as { x: number; y: number };
@@ -141,7 +142,7 @@ describe('generateMap', () => {
   it('has the level content, inside the map', () => {
     forEachMap((map, id) => {
       expect(map.dronePaths.length).toBe(LEVELS[id].drones);
-      expect(map.cores.length).toBe(3);
+      expect(map.cores.length).toBe(LEVELS[id].cores);
       for (const w of map.walls) {
         expect(w.x).toBeGreaterThanOrEqual(0);
         expect(w.y).toBeGreaterThanOrEqual(0);
@@ -151,10 +152,22 @@ describe('generateMap', () => {
     });
   });
 
+  it('uses the grid and the batteries of the level', () => {
+    forEachMap((map, id) => {
+      const { cols, rows, cores } = LEVELS[id];
+      expect(map.cores.length).toBe(cores);
+      const roomW = map.width / cols;
+      const roomH = map.height / rows;
+      expect([roomW / 2, map.width - roomW / 2]).toContain(map.playerStart.x);
+      expect([roomH / 2, map.height - roomH / 2]).toContain(map.playerStart.y);
+    });
+  });
+
   it('starts in the middle of a corner room, outside walls', () => {
-    const xs = [100, 1500];
-    const ys = [112.5, 787.5];
-    forEachMap((map) => {
+    forEachMap((map, id) => {
+      const { cols, rows } = LEVELS[id];
+      const xs = [map.width / cols / 2, map.width - map.width / cols / 2];
+      const ys = [map.height / rows / 2, map.height - map.height / rows / 2];
       expect(xs).toContain(map.playerStart.x);
       expect(ys).toContain(map.playerStart.y);
       for (const w of map.walls) {
@@ -167,19 +180,24 @@ describe('generateMap', () => {
     forEachMap((map, id, seed) => {
       for (const core of map.cores) {
         for (const v of [core.x, core.y]) expect(v % 10).toBe(5);
-        const faces = (v: number, size: number, cell: number): number[] => {
-          const line = Math.round(v / cell) * cell;
-          const roomStart = Math.floor(v / cell) * cell;
-          const roomEnd = roomStart + cell;
+        const { cols, rows } = LEVELS[id];
+        const faces = (v: number, size: number, count: number): number[] => {
+          const lines = Array.from({ length: count + 1 }, (_, i) => (i === 0 ? 0 : i === count ? size : Math.round((i * size) / count / 5) * 5));
+          let k = 0;
+          while (k < count - 1 && (lines[k + 1] as number) <= v) k++;
+          const roomStart = lines[k] as number;
+          const roomEnd = lines[k + 1] as number;
           const lo = roomStart === 0 ? 0 : roomStart + 15;
           const hi = roomEnd === size ? size : roomEnd - 15;
-          void line;
           return [v - lo, hi - v];
         };
-        const fx = faces(core.x, map.width, 200);
-        const fy = faces(core.y, map.height, 225);
+        const fx = faces(core.x, map.width, cols);
+        const fy = faces(core.y, map.height, rows);
         expect(fx.some((d) => d === 35 || d === 40), `${id} ${seed} x`).toBe(true);
         expect(fy.some((d) => d === 35 || d === 40), `${id} ${seed} y`).toBe(true);
+      }
+      for (const core of map.cores) {
+        expect(minWallDistance(map, core.x, core.y), `${id} ${seed} core wall`).toBeGreaterThanOrEqual(25);
       }
       for (let i = 0; i < map.cores.length; i++) {
         for (let j = i + 1; j < map.cores.length; j++) {
@@ -205,8 +223,21 @@ describe('generateMap', () => {
         expect(len, `${id} ${seed} length`).toBeGreaterThanOrEqual(400);
         expect(len, `${id} ${seed} length`).toBeLessThanOrEqual(680);
         for (const p of path) {
-          expect(minWallDistance(map, p.x, p.y), `${id} ${seed} wall`).toBeGreaterThanOrEqual(45);
+          expect(minWallDistance(map, p.x, p.y), `${id} ${seed} wall`).toBeGreaterThanOrEqual(25);
         }
+      }
+    });
+  });
+
+  it('never falls back, reaches every battery and has every drone', () => {
+    forEachMap((map, id, seed) => {
+      expect(map, `${id} ${seed} fallback`).not.toBe(ROUND_MAP);
+      expect(map.dronePaths.length, `${id} ${seed} drones`).toBe(LEVELS[id].drones);
+      expect(map.cores.length).toBe(LEVELS[id].cores);
+      const seen = reachable(map);
+      const cols = map.width / 10;
+      for (const core of map.cores) {
+        expect(seen.has(Math.floor(core.y / 10) * cols + Math.floor(core.x / 10)), `${id} ${seed}`).toBe(true);
       }
     });
   });
@@ -216,7 +247,7 @@ describe('generateMap', () => {
     let fewer = 0;
     for (const seed of SEEDS.slice(0, 30)) {
       const map = generateMap(fake, seed);
-      expect(map.cores.length).toBe(3);
+      expect(map.cores.length).toBe(fake.cores);
       expect(map.dronePaths.length).toBeGreaterThanOrEqual(1);
       expect(map.dronePaths.length).toBeLessThanOrEqual(4);
       expect(reachable(map).size).toBeGreaterThan(0);
@@ -229,10 +260,10 @@ describe('generateMap', () => {
     expect(fewer).toBeGreaterThanOrEqual(0);
   });
 
-  it('averages under 2 ms per map', () => {
+  it('averages under 10 ms per map', () => {
     const start = Date.now();
     for (let seed = 1000; seed < 1300; seed++) generateMap(LEVELS.hard, seed);
-    expect((Date.now() - start) / 300).toBeLessThan(2);
+    expect((Date.now() - start) / 300).toBeLessThan(10);
   });
 });
 

@@ -6,31 +6,62 @@ import type { LevelId, LevelRules } from './levels';
 import { ROUND_MAP } from './maps';
 import type { GameMap } from './maps';
 
-const COLS = 8;
-const ROWS = 4;
-const ROOMS = COLS * ROWS;
-const ROOM_W = MAP_WIDTH / COLS;
-const ROOM_H = MAP_HEIGHT / ROWS;
-const V_SIDES = (COLS - 1) * ROWS;
-const H_SIDES = COLS * (ROWS - 1);
-const SIDES = V_SIDES + H_SIDES;
 const WALL = 30;
 const HALF_WALL = WALL / 2;
-const ATTEMPTS = 50;
+const ATTEMPTS = 150;
 const WALL_DRAWS = 400;
-const CORE_COUNT = 3;
 const CORE_TRIALS = 40;
 const CORE_DRAWS = 12;
 const CORE_MIN_STEPS = 3;
-const TOUR_MIN = 14;
-const TOUR_MAX = 24;
 const CORE_INSET = 35;
 const CORE_INSET_ALT = 40;
 const DRONE_MIN_STEPS = 2;
-const PATROL_OFFSET = 60;
-const PATROL_EDGE_OFFSET = 45;
+const PATROL_MIN_LENGTH = 400;
+const PATROL_MAX_LENGTH = 680;
+const PATROL_LANE = 60;
+const PATROL_LANE_MIN = 35;
+const PATROL_EDGE_LESS = 15;
 const RUN_LENGTHS = [1, 2, 2, 3];
 const CACHE_SIZE = 4;
+
+/** Size of the maze, taken from the level rules. */
+interface Dims {
+  readonly cols: number;
+  readonly rows: number;
+  readonly rooms: number;
+  readonly vSides: number;
+  readonly hSides: number;
+  readonly sides: number;
+  /** Grid line positions, rounded to 5 units; xs[0] = 0 and xs[cols] = MAP_WIDTH. */
+  readonly xs: readonly number[];
+  readonly ys: readonly number[];
+  readonly coreCount: number;
+  readonly tourMin: number;
+  readonly tourMax: number;
+}
+
+function lines(count: number, size: number): number[] {
+  return Array.from({ length: count + 1 }, (_, i) => (i === 0 ? 0 : i === count ? size : Math.round((i * size) / count / 5) * 5));
+}
+
+function dimsOf(rules: LevelRules): Dims {
+  const { cols, rows } = rules;
+  const vSides = (cols - 1) * rows;
+  const hSides = cols * (rows - 1);
+  return {
+    cols,
+    rows,
+    rooms: cols * rows,
+    vSides,
+    hSides,
+    sides: vSides + hSides,
+    xs: lines(cols, MAP_WIDTH),
+    ys: lines(rows, MAP_HEIGHT),
+    coreCount: rules.cores,
+    tourMin: rules.tourMin,
+    tourMax: rules.tourMax,
+  };
+}
 
 /** Next 32-bit seed of the linear congruential sequence. */
 export function nextSeed(seed: number): number {
@@ -50,34 +81,38 @@ function makeRng(seed: number): Rng {
   };
 }
 
-const roomOf = (r: number, c: number): number => r * COLS + c;
-const rowOf = (room: number): number => Math.floor(room / COLS);
-const colOf = (room: number): number => room % COLS;
+const roomOf = (d: Dims, r: number, c: number): number => r * d.cols + c;
+const rowOf = (d: Dims, room: number): number => Math.floor(room / d.cols);
+const colOf = (d: Dims, room: number): number => room % d.cols;
+const centerX = (d: Dims, room: number): number => ((d.xs[colOf(d, room)] as number) + (d.xs[colOf(d, room) + 1] as number)) / 2;
+const centerY = (d: Dims, room: number): number => ((d.ys[rowOf(d, room)] as number) + (d.ys[rowOf(d, room) + 1] as number)) / 2;
 
 /** Wall flags of the inner grid sides. Vertical line i (1..7) in row r; horizontal line j (1..3) in column c. */
 interface Grid {
+  readonly d: Dims;
   readonly v: boolean[];
   readonly h: boolean[];
 }
 
-const vIndex = (i: number, r: number): number => r * (COLS - 1) + (i - 1);
-const hIndex = (j: number, c: number): number => (j - 1) * COLS + c;
+const vIndex = (d: Dims, i: number, r: number): number => r * (d.cols - 1) + (i - 1);
+const hIndex = (d: Dims, j: number, c: number): number => (j - 1) * d.cols + c;
 
 function neighbors(grid: Grid, room: number): number[] {
-  const r = rowOf(room);
-  const c = colOf(room);
+  const d = grid.d;
+  const r = rowOf(d, room);
+  const c = colOf(d, room);
   const out: number[] = [];
-  if (r > 0 && !grid.h[hIndex(r, c)]) out.push(roomOf(r - 1, c));
-  if (c > 0 && !grid.v[vIndex(c, r)]) out.push(roomOf(r, c - 1));
-  if (c < COLS - 1 && !grid.v[vIndex(c + 1, r)]) out.push(roomOf(r, c + 1));
-  if (r < ROWS - 1 && !grid.h[hIndex(r + 1, c)]) out.push(roomOf(r + 1, c));
+  if (r > 0 && !grid.h[hIndex(d, r, c)]) out.push(roomOf(d, r - 1, c));
+  if (c > 0 && !grid.v[vIndex(d, c, r)]) out.push(roomOf(d, r, c - 1));
+  if (c < d.cols - 1 && !grid.v[vIndex(d, c + 1, r)]) out.push(roomOf(d, r, c + 1));
+  if (r < d.rows - 1 && !grid.h[hIndex(d, r + 1, c)]) out.push(roomOf(d, r + 1, c));
   return out;
 }
 
 /** Breadth-first search through open sides: steps and parents (-1 when unreachable / root). */
 function bfs(grid: Grid, from: number): { dist: number[]; parent: number[] } {
-  const dist: number[] = new Array<number>(ROOMS).fill(-1);
-  const parent: number[] = new Array<number>(ROOMS).fill(-1);
+  const dist: number[] = new Array<number>(grid.d.rooms).fill(-1);
+  const parent: number[] = new Array<number>(grid.d.rooms).fill(-1);
   dist[from] = 0;
   const queue = [from];
   for (let head = 0; head < queue.length; head++) {
@@ -96,22 +131,23 @@ function allConnected(grid: Grid): boolean {
   return bfs(grid, 0).dist.every((d) => d >= 0);
 }
 
-function buildWalls(rules: LevelRules, rng: Rng): { grid: Grid; walls: Rect[] } {
+function buildWalls(d: Dims, rules: LevelRules, rng: Rng): { grid: Grid; walls: Rect[] } {
   const grid: Grid = {
-    v: new Array<boolean>(V_SIDES).fill(false),
-    h: new Array<boolean>(H_SIDES).fill(false),
+    d,
+    v: new Array<boolean>(d.vSides).fill(false),
+    h: new Array<boolean>(d.hSides).fill(false),
   };
-  const target = Math.round(rules.wallShare * SIDES);
+  const target = Math.round(rules.wallShare * d.sides);
   let count = 0;
   for (let draw = 0; draw < WALL_DRAWS && count < target; draw++) {
-    const vertical = rng(SIDES) < V_SIDES;
+    const vertical = rng(d.sides) < d.vSides;
     let run = RUN_LENGTHS[rng(RUN_LENGTHS.length)] as number;
-    const line = vertical ? rng(COLS - 1) + 1 : rng(ROWS - 1) + 1;
-    let pos = vertical ? rng(ROWS) : rng(COLS);
-    const limit = vertical ? ROWS : COLS;
+    const line = vertical ? rng(d.cols - 1) + 1 : rng(d.rows - 1) + 1;
+    let pos = vertical ? rng(d.rows) : rng(d.cols);
+    const limit = vertical ? d.rows : d.cols;
     const flags = vertical ? grid.v : grid.h;
     while (run > 0 && count < target && pos < limit) {
-      const idx = vertical ? vIndex(line, pos) : hIndex(line, pos);
+      const idx = vertical ? vIndex(d, line, pos) : hIndex(d, line, pos);
       pos++;
       if (flags[idx]) continue;
       flags[idx] = true;
@@ -124,22 +160,25 @@ function buildWalls(rules: LevelRules, rng: Rng): { grid: Grid; walls: Rect[] } 
     }
   }
 
+  const { xs, ys } = d;
   const walls: Rect[] = [];
-  for (let i = 1; i < COLS; i++) {
-    for (let r = 0; r < ROWS; r++) {
-      if (!grid.v[vIndex(i, r)]) continue;
+  for (let i = 1; i < d.cols; i++) {
+    for (let r = 0; r < d.rows; r++) {
+      if (!grid.v[vIndex(d, i, r)]) continue;
       let end = r;
-      while (end + 1 < ROWS && grid.v[vIndex(i, end + 1)]) end++;
-      walls.push(clip({ x: i * ROOM_W - HALF_WALL, y: r * ROOM_H - HALF_WALL, w: WALL, h: (end - r + 1) * ROOM_H + WALL }));
+      while (end + 1 < d.rows && grid.v[vIndex(d, i, end + 1)]) end++;
+      const y0 = ys[r] as number;
+      walls.push(clip({ x: (xs[i] as number) - HALF_WALL, y: y0 - HALF_WALL, w: WALL, h: (ys[end + 1] as number) - y0 + WALL }));
       r = end;
     }
   }
-  for (let j = 1; j < ROWS; j++) {
-    for (let c = 0; c < COLS; c++) {
-      if (!grid.h[hIndex(j, c)]) continue;
+  for (let j = 1; j < d.rows; j++) {
+    for (let c = 0; c < d.cols; c++) {
+      if (!grid.h[hIndex(d, j, c)]) continue;
       let end = c;
-      while (end + 1 < COLS && grid.h[hIndex(j, end + 1)]) end++;
-      walls.push(clip({ x: c * ROOM_W - HALF_WALL, y: j * ROOM_H - HALF_WALL, w: (end - c + 1) * ROOM_W + WALL, h: WALL }));
+      while (end + 1 < d.cols && grid.h[hIndex(d, j, end + 1)]) end++;
+      const x0 = xs[c] as number;
+      walls.push(clip({ x: x0 - HALF_WALL, y: (ys[j] as number) - HALF_WALL, w: (xs[end + 1] as number) - x0 + WALL, h: WALL }));
       c = end;
     }
   }
@@ -157,12 +196,13 @@ function clip(rect: Rect): Rect {
 type Corner = 'tl' | 'tr' | 'bl' | 'br';
 
 function closedCorners(grid: Grid, room: number): Corner[] {
-  const r = rowOf(room);
-  const c = colOf(room);
-  const top = r === 0 || grid.h[hIndex(r, c)] === true;
-  const bottom = r === ROWS - 1 || grid.h[hIndex(r + 1, c)] === true;
-  const left = c === 0 || grid.v[vIndex(c, r)] === true;
-  const right = c === COLS - 1 || grid.v[vIndex(c + 1, r)] === true;
+  const d = grid.d;
+  const r = rowOf(d, room);
+  const c = colOf(d, room);
+  const top = r === 0 || grid.h[hIndex(d, r, c)] === true;
+  const bottom = r === d.rows - 1 || grid.h[hIndex(d, r + 1, c)] === true;
+  const left = c === 0 || grid.v[vIndex(d, c, r)] === true;
+  const right = c === d.cols - 1 || grid.v[vIndex(d, c + 1, r)] === true;
   const out: Corner[] = [];
   if (top && left) out.push('tl');
   if (top && right) out.push('tr');
@@ -177,13 +217,13 @@ function inset(face: number, sign: 1 | -1): number {
   return near % 10 === 5 ? near : face + sign * CORE_INSET_ALT;
 }
 
-function corePosition(room: number, corner: Corner): Vec {
-  const r = rowOf(room);
-  const c = colOf(room);
-  const left = c === 0 ? 0 : c * ROOM_W + HALF_WALL;
-  const right = c === COLS - 1 ? MAP_WIDTH : (c + 1) * ROOM_W - HALF_WALL;
-  const top = r === 0 ? 0 : r * ROOM_H + HALF_WALL;
-  const bottom = r === ROWS - 1 ? MAP_HEIGHT : (r + 1) * ROOM_H - HALF_WALL;
+function corePosition(d: Dims, room: number, corner: Corner): Vec {
+  const r = rowOf(d, room);
+  const c = colOf(d, room);
+  const left = c === 0 ? 0 : (d.xs[c] as number) + HALF_WALL;
+  const right = c === d.cols - 1 ? MAP_WIDTH : (d.xs[c + 1] as number) - HALF_WALL;
+  const top = r === 0 ? 0 : (d.ys[r] as number) + HALF_WALL;
+  const bottom = r === d.rows - 1 ? MAP_HEIGHT : (d.ys[r + 1] as number) - HALF_WALL;
   const west = corner === 'tl' || corner === 'bl';
   const north = corner === 'tl' || corner === 'tr';
   return {
@@ -200,11 +240,12 @@ interface CoreChoice {
 }
 
 function chooseCores(grid: Grid, start: number, startDist: number[], rng: Rng): CoreChoice | null {
+  const d = grid.d;
   const candidates: number[] = [];
-  for (let room = 0; room < ROOMS; room++) {
+  for (let room = 0; room < d.rooms; room++) {
     if ((startDist[room] as number) >= CORE_MIN_STEPS && closedCorners(grid, room).length > 0) candidates.push(room);
   }
-  if (candidates.length < CORE_COUNT) return null;
+  if (candidates.length < d.coreCount) return null;
 
   const searches = new Map<number, { dist: number[]; parent: number[] }>();
   const search = (room: number): { dist: number[]; parent: number[] } => {
@@ -218,14 +259,14 @@ function chooseCores(grid: Grid, start: number, startDist: number[], rng: Rng): 
 
   for (let trial = 0; trial < CORE_TRIALS; trial++) {
     const kept: number[] = [];
-    for (let draw = 0; draw < CORE_DRAWS && kept.length < CORE_COUNT; draw++) {
+    for (let draw = 0; draw < CORE_DRAWS && kept.length < d.coreCount; draw++) {
       const room = candidates[rng(candidates.length)] as number;
       if (kept.includes(room)) continue;
       const dist = search(room).dist;
       if (kept.some((k) => (dist[k] as number) < CORE_MIN_STEPS)) continue;
       kept.push(room);
     }
-    if (kept.length < CORE_COUNT) continue;
+    if (kept.length < d.coreCount) continue;
 
     const remaining = kept.slice();
     const tour = [start];
@@ -249,12 +290,12 @@ function chooseCores(grid: Grid, start: number, startDist: number[], rng: Rng): 
       remaining.splice(remaining.indexOf(best), 1);
       current = best;
     }
-    if (total < TOUR_MIN || total > TOUR_MAX) continue;
+    if (total < d.tourMin || total > d.tourMax) continue;
 
     const positions: Vec[] = [];
     for (const room of kept) {
       const corners = closedCorners(grid, room);
-      positions.push(corePosition(room, corners[rng(corners.length)] as Corner));
+      positions.push(corePosition(d, room, corners[rng(corners.length)] as Corner));
     }
     return { rooms: kept, positions, tour };
   }
@@ -270,32 +311,39 @@ interface Patrol {
 }
 
 function patrolCandidates(grid: Grid): Patrol[] {
+  const d = grid.d;
   const out: Patrol[] = [];
-  for (let len = 3; len <= 4; len++) {
-    for (let r = 0; r < ROWS; r++) {
-      for (let c0 = 0; c0 + len <= COLS; c0++) {
+  const inRange = (dist: number): boolean => dist >= PATROL_MIN_LENGTH && dist <= PATROL_MAX_LENGTH;
+  const maxLen = Math.max(d.cols, d.rows);
+  for (let len = 2; len <= maxLen; len++) {
+    for (let r = 0; r < d.rows; r++) {
+      for (let c0 = 0; c0 + len <= d.cols; c0++) {
+        const reach = centerX(d, roomOf(d, r, c0 + len - 1)) - centerX(d, roomOf(d, r, c0));
+        if (!inRange(reach)) continue;
         let open = true;
-        for (let c = c0 + 1; c < c0 + len; c++) if (grid.v[vIndex(c, r)]) open = false;
+        for (let c = c0 + 1; c < c0 + len; c++) if (grid.v[vIndex(d, c, r)]) open = false;
         if (!open) continue;
         const rooms: number[] = [];
-        for (let c = c0; c < c0 + len; c++) rooms.push(roomOf(r, c));
+        for (let c = c0; c < c0 + len; c++) rooms.push(roomOf(d, r, c));
         for (const low of [true, false]) {
           const gr = low ? r - 1 : r + 1;
-          const guards = gr < 0 || gr >= ROWS ? [] : rooms.map((room) => roomOf(gr, colOf(room)));
+          const guards = gr < 0 || gr >= d.rows ? [] : rooms.map((room) => roomOf(d, gr, colOf(d, room)));
           out.push({ horizontal: true, rooms, guards, low });
         }
       }
     }
-    for (let c = 0; c < COLS; c++) {
-      for (let r0 = 0; r0 + len <= ROWS; r0++) {
+    for (let c = 0; c < d.cols; c++) {
+      for (let r0 = 0; r0 + len <= d.rows; r0++) {
+        const reach = centerY(d, roomOf(d, r0 + len - 1, c)) - centerY(d, roomOf(d, r0, c));
+        if (!inRange(reach)) continue;
         let open = true;
-        for (let r = r0 + 1; r < r0 + len; r++) if (grid.h[hIndex(r, c)]) open = false;
+        for (let r = r0 + 1; r < r0 + len; r++) if (grid.h[hIndex(d, r, c)]) open = false;
         if (!open) continue;
         const rooms: number[] = [];
-        for (let r = r0; r < r0 + len; r++) rooms.push(roomOf(r, c));
+        for (let r = r0; r < r0 + len; r++) rooms.push(roomOf(d, r, c));
         for (const low of [true, false]) {
           const gc = low ? c - 1 : c + 1;
-          const guards = gc < 0 || gc >= COLS ? [] : rooms.map((room) => roomOf(rowOf(room), gc));
+          const guards = gc < 0 || gc >= d.cols ? [] : rooms.map((room) => roomOf(d, rowOf(d, room), gc));
           out.push({ horizontal: false, rooms, guards, low });
         }
       }
@@ -308,30 +356,39 @@ function roundCoord(value: number, size: number): number {
   return value < size / 2 ? Math.floor(value / 10) * 10 : Math.ceil(value / 10) * 10;
 }
 
-function patrolPath(p: Patrol, rng: Rng): Vec[] {
+/** Distance of a patrol lane from the grid line; side is the size of the room across the lane. */
+function laneOffset(side: number): number {
+  return Math.max(PATROL_LANE_MIN, Math.floor(Math.min(PATROL_LANE, side - 110) / 5) * 5);
+}
+
+function patrolPath(d: Dims, p: Patrol, rng: Rng): Vec[] {
   const first = p.rooms[0] as number;
   const last = p.rooms[p.rooms.length - 1] as number;
-  const center = (room: number): Vec => ({
-    x: colOf(room) * ROOM_W + ROOM_W / 2,
-    y: rowOf(room) * ROOM_H + ROOM_H / 2,
-  });
-  const a = center(first);
-  const b = center(last);
+  const a: Vec = { x: centerX(d, first), y: centerY(d, first) };
+  const b: Vec = { x: centerX(d, last), y: centerY(d, last) };
   let points: Vec[];
   if (p.horizontal) {
-    const r = rowOf(first);
+    const r = rowOf(d, first);
+    const top = d.ys[r] as number;
+    const bottom = d.ys[r + 1] as number;
+    const offset = laneOffset(bottom - top);
+    const edge = offset - PATROL_EDGE_LESS;
     const y = p.low
-      ? r === 0 ? PATROL_EDGE_OFFSET : r * ROOM_H + PATROL_OFFSET
-      : r === ROWS - 1 ? MAP_HEIGHT - PATROL_EDGE_OFFSET : (r + 1) * ROOM_H - PATROL_OFFSET;
+      ? r === 0 ? edge : top + offset
+      : r === d.rows - 1 ? MAP_HEIGHT - edge : bottom - offset;
     points = [
       { x: roundCoord(a.x, MAP_WIDTH), y },
       { x: roundCoord(b.x, MAP_WIDTH), y },
     ];
   } else {
-    const c = colOf(first);
+    const c = colOf(d, first);
+    const left = d.xs[c] as number;
+    const right = d.xs[c + 1] as number;
+    const offset = laneOffset(right - left);
+    const edge = offset - PATROL_EDGE_LESS;
     const x = p.low
-      ? c === 0 ? PATROL_EDGE_OFFSET : c * ROOM_W + PATROL_OFFSET
-      : c === COLS - 1 ? MAP_WIDTH - PATROL_EDGE_OFFSET : (c + 1) * ROOM_W - PATROL_OFFSET;
+      ? c === 0 ? edge : left + offset
+      : c === d.cols - 1 ? MAP_WIDTH - edge : right - offset;
     points = [
       { x, y: roundCoord(a.y, MAP_HEIGHT) },
       { x, y: roundCoord(b.y, MAP_HEIGHT) },
@@ -382,21 +439,21 @@ function chooseDrones(
     chosen.push(pick);
     for (const room of pick.rooms) taken.add(room);
     for (const room of pick.guards) guarded.add(room);
-    paths.push(patrolPath(pick, rng));
+    paths.push(patrolPath(grid.d, pick, rng));
   }
   return paths;
 }
 
-function attempt(rules: LevelRules, droneCount: number, seed: number): GameMap | null {
+function attempt(d: Dims, rules: LevelRules, droneCount: number, seed: number): GameMap | null {
   const rng = makeRng(seed);
-  const { grid, walls } = buildWalls(rules, rng);
+  const { grid, walls } = buildWalls(d, rules, rng);
 
-  const corners = [0, COLS - 1, (ROWS - 1) * COLS, ROOMS - 1];
+  const corners = [0, d.cols - 1, (d.rows - 1) * d.cols, d.rooms - 1];
   const start = corners[rng(corners.length)] as number;
   const startDist = bfs(grid, start).dist;
   const playerStart: Vec = {
-    x: colOf(start) * ROOM_W + ROOM_W / 2,
-    y: rowOf(start) * ROOM_H + ROOM_H / 2,
+    x: centerX(d, start),
+    y: centerY(d, start),
   };
 
   const cores = chooseCores(grid, start, startDist, rng);
@@ -417,9 +474,10 @@ function attempt(rules: LevelRules, droneCount: number, seed: number): GameMap |
 /** Builds a map from the level rules and a seed; pure and deterministic. */
 export function generateMap(rules: LevelRules, seed: number): GameMap {
   const base = seed >>> 0;
+  const d = dimsOf(rules);
   for (let drones = rules.drones; drones >= 1; drones--) {
     for (let k = 0; k < ATTEMPTS; k++) {
-      const map = attempt(rules, drones, (base ^ Math.imul(k, 0x9e3779b1)) >>> 0);
+      const map = attempt(d, rules, drones, (base ^ Math.imul(k, 0x9e3779b1)) >>> 0);
       if (map !== null) return map;
     }
   }

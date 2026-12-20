@@ -7,10 +7,10 @@ import reference from './mapgen.fingerprints.json';
 
 /** The rules of the first four levels, frozen: LEVELS changes, these must not. */
 const TODAY: Readonly<Record<LevelId, LevelRules>> = {
-  easy: { id: 'easy', label: 'EASY', lightRadius: 160, drones: 2, droneSpeed: 110, roundSeconds: 90, maxHits: Infinity, wallShare: 0.25 },
-  normal: { id: 'normal', label: 'NORMAL', lightRadius: 130, drones: 3, droneSpeed: 140, roundSeconds: 75, maxHits: Infinity, wallShare: 0.3 },
-  hard: { id: 'hard', label: 'HARD', lightRadius: 110, drones: 4, droneSpeed: 170, roundSeconds: 75, maxHits: Infinity, wallShare: 0.35 },
-  death: { id: 'death', label: 'DEATH MODE', lightRadius: 95, drones: 4, droneSpeed: 190, roundSeconds: 75, maxHits: 1, wallShare: 0.35 },
+  easy: { id: 'easy', label: 'EASY', lightRadius: 160, drones: 2, droneSpeed: 110, roundSeconds: 90, maxHits: Infinity, cols: 8, rows: 4, cores: 3, tourMin: 14, tourMax: 24, wallShare: 0.25 },
+  normal: { id: 'normal', label: 'NORMAL', lightRadius: 130, drones: 3, droneSpeed: 140, roundSeconds: 75, maxHits: Infinity, cols: 8, rows: 4, cores: 3, tourMin: 14, tourMax: 24, wallShare: 0.3 },
+  hard: { id: 'hard', label: 'HARD', lightRadius: 110, drones: 4, droneSpeed: 170, roundSeconds: 75, maxHits: Infinity, cols: 8, rows: 4, cores: 3, tourMin: 14, tourMax: 24, wallShare: 0.35 },
+  death: { id: 'death', label: 'DEATH MODE', lightRadius: 95, drones: 4, droneSpeed: 190, roundSeconds: 75, maxHits: 1, cols: 8, rows: 4, cores: 3, tourMin: 14, tourMax: 24, wallShare: 0.35 },
 };
 
 const LEVEL_ORDER: readonly LevelId[] = ['easy', 'normal', 'hard', 'death'];

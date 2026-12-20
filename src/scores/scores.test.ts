@@ -99,7 +99,7 @@ describe('parseScore', () => {
   });
 
   it('rejects out-of-range numbers and bad days', () => {
-    expect(parseScore(make({ cores: 4 }))).toBeNull();
+    expect(parseScore(make({ cores: 7 }))).toBeNull();
     expect(parseScore(make({ secondsLeft: 76 }))).toBeNull();
     expect(parseScore(make({ day: '2026-13-01' }))).toBeNull();
     expect(parseScore(make({ day: '19/12/2026' }))).toBeNull();

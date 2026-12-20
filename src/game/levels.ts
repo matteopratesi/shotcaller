@@ -16,7 +16,20 @@ export interface LevelRules {
   readonly roundSeconds: number;
   /** Hits that end the round; Infinity when hits only cost time. */
   readonly maxHits: number;
-  /** Share of the 52 inner grid sides closed by walls. */
+  /** Columns of rooms. */
+  readonly cols: number;
+  /** Rows of rooms. */
+  readonly rows: number;
+  /** Batteries (cores) to collect. */
+  readonly cores: number;
+  /** Shortest and longest tour through the core rooms, in room steps. */
+  readonly tourMin: number;
+  readonly tourMax: number;
+  /**
+   * Share of the inner grid sides closed by walls. The inner sides are
+   * (cols−1)×rows + cols×(rows−1); with every room still connected the
+   * highest share that can be reached is about 0.42.
+   */
   readonly wallShare: number;
 }
 
@@ -29,6 +42,11 @@ export const LEVELS: Readonly<Record<LevelId, LevelRules>> = {
     droneSpeed: 110,
     roundSeconds: 90,
     maxHits: Infinity,
+    cols: 8,
+    rows: 4,
+    cores: 3,
+    tourMin: 14,
+    tourMax: 24,
     wallShare: 0.25,
   },
   normal: {
@@ -39,27 +57,42 @@ export const LEVELS: Readonly<Record<LevelId, LevelRules>> = {
     droneSpeed: 140,
     roundSeconds: 75,
     maxHits: Infinity,
-    wallShare: 0.3,
+    cols: 8,
+    rows: 4,
+    cores: 4,
+    tourMin: 18,
+    tourMax: 30,
+    wallShare: 0.35,
   },
   hard: {
     id: 'hard',
     label: 'HARD',
     lightRadius: 110,
-    drones: 4,
+    drones: 5,
     droneSpeed: 170,
-    roundSeconds: 75,
+    roundSeconds: 90,
     maxHits: Infinity,
-    wallShare: 0.35,
+    cols: 10,
+    rows: 5,
+    cores: 5,
+    tourMin: 30,
+    tourMax: 46,
+    wallShare: 0.4,
   },
   death: {
     id: 'death',
     label: 'DEATH MODE',
     lightRadius: 95,
-    drones: 4,
+    drones: 6,
     droneSpeed: 190,
-    roundSeconds: 75,
+    roundSeconds: 90,
     maxHits: 1,
-    wallShare: 0.35,
+    cols: 10,
+    rows: 6,
+    cores: 6,
+    tourMin: 40,
+    tourMax: 60,
+    wallShare: 0.42,
   },
 };
 
