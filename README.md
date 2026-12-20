@@ -13,6 +13,12 @@ npm run dev
 Press an arrow key on the title screen to open the level choice. Move with the arrow keys and collect the 3 cores before the time runs out, avoiding the patrol drones: each hit costs 5 seconds (at Death mode one hit ends the round).
 After the round, press an arrow key again (or wait) to return to the title, where the level is back to Normal; a key held from the previous game never starts anything.
 
+## Controls
+
+- **Keyboard:** the arrow keys, as described above. In the names screen, Enter confirms and Esc skips.
+- **Gamepad:** the d-pad or the left stick moves. `A` counts as an arrow key on the title, in the level choice and at the end of a game; in the names screen `A` confirms and `B` skips.
+- **Touch:** put a finger down and drag to move. Outside the game a tap counts as an arrow key, and in the names screen it confirms. The mouse does not move.
+
 ## Levels
 
 | Level | Light radius | Drones | Drone speed | Time | Max hits |
