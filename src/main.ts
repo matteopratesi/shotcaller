@@ -36,6 +36,8 @@ import {
 import { createCoachButton } from './ui/coachButton';
 import { createSoakPanel } from './ui/soakPanel';
 
+const STEADY_CURSOR =
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
 const COACH_KEY_WARNING_MS = 3000;
@@ -257,7 +259,7 @@ function frame(now: number): void {
     const view = localTracker.view(now);
     renderSplit(ctx, state, view.trail, w, h, (c, bw, bh) => {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
-      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh);
+      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh, STEADY_CURSOR);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
     });
   } else {
@@ -267,7 +269,7 @@ function frame(now: number): void {
       render(ctx, state, w, h);
       if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
     }
-    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h);
+    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h, STEADY_CURSOR);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
     coachButton?.setVisible(state.phase === 'title');
   }

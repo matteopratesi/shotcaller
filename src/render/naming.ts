@@ -24,6 +24,7 @@ export function drawNaming(
   stored: boolean,
   w: number,
   h: number,
+  steadyCursor = false,
 ): void {
   const u = Math.min(w, h * 1.6) / 100;
   c.fillStyle = 'rgba(11, 13, 18, 0.9)';
@@ -38,7 +39,7 @@ export function drawNaming(
     return;
   }
   text(c, namingLabel(naming), w / 2, h * 0.3, u * 4.5, COLORS.core, 'bold');
-  const cursor = Math.floor(naming.idle * 2) % 2 === 0 ? '_' : ' ';
+  const cursor = steadyCursor || Math.floor(naming.idle * 2) % 2 === 0 ? '_' : ' ';
   text(c, `${naming.text}${cursor}`, w / 2, h * 0.5, u * 9, COLORS.player, 'bold');
   text(c, NAMING_HINT, w / 2, h * 0.7, u * 2.4, COLORS.textSoft);
 }

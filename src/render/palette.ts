@@ -1,7 +1,7 @@
 export const COLORS = {
   background: '#0b0d12',
   floor: '#1b2133',
-  wall: '#5b6a8f',
+  wall: '#6878a3',
   core: '#4dffd0',
   drone: '#ff4d5e',
   player: '#ffd34d',

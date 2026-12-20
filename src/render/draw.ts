@@ -160,16 +160,36 @@ export function drawWorld(c: CanvasRenderingContext2D, state: GameState, view: V
   }
   state.map.cores.forEach((core, i) => {
     if (state.cores[i]) return;
+    const cx = ox + core.x * scale;
+    const cy = oy + core.y * scale;
+    const r = CORE_RADIUS * scale * 1.2;
     c.fillStyle = COLORS.core;
     c.beginPath();
-    c.arc(ox + core.x * scale, oy + core.y * scale, CORE_RADIUS * scale, 0, Math.PI * 2);
+    c.moveTo(cx, cy - r);
+    c.lineTo(cx + r, cy);
+    c.lineTo(cx, cy + r);
+    c.lineTo(cx - r, cy);
+    c.closePath();
     c.fill();
   });
   c.fillStyle = DRONE_COLOR;
   for (const drone of state.drones) {
     c.beginPath();
-    c.arc(ox + drone.x * scale, oy + drone.y * scale, DRONE_RADIUS * scale, 0, Math.PI * 2);
+    const dx = ox + drone.x * scale;
+    const dy = oy + drone.y * scale;
+    const r = DRONE_RADIUS * scale;
+    c.arc(dx, dy, r, 0, Math.PI * 2);
     c.fill();
+    c.strokeStyle = COLORS.background;
+    c.lineWidth = Math.max(1, r * 0.2);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(dx - r * 0.45, dy - r * 0.45);
+    c.lineTo(dx + r * 0.45, dy + r * 0.45);
+    c.moveTo(dx + r * 0.45, dy - r * 0.45);
+    c.lineTo(dx - r * 0.45, dy + r * 0.45);
+    c.stroke();
+    c.fillStyle = DRONE_COLOR;
   }
 }
 
@@ -192,16 +212,22 @@ function drawDarkness(
 }
 
 export function drawPlayer(c: CanvasRenderingContext2D, state: GameState, view: View): void {
-  // Blink while invulnerable: derived from the state, no clock involved.
-  if (state.invulnerableLeft > 0 && Math.floor(state.invulnerableLeft * 10) % 2 === 0) return;
   const size = PLAYER_SIZE * view.scale;
+  const x = view.ox + state.x * view.scale - size / 2;
+  const y = view.oy + state.y * view.scale - size / 2;
   c.fillStyle = COLORS.player;
-  c.fillRect(
-    view.ox + state.x * view.scale - size / 2,
-    view.oy + state.y * view.scale - size / 2,
-    size,
-    size,
-  );
+  if (state.invulnerableLeft > 0) {
+    c.save();
+    c.globalAlpha = 0.4;
+    c.fillRect(x, y, size, size);
+    c.globalAlpha = 1;
+    c.strokeStyle = COLORS.player;
+    c.lineWidth = Math.max(1, size * 0.15);
+    c.strokeRect(x, y, size, size);
+    c.restore();
+    return;
+  }
+  c.fillRect(x, y, size, size);
 }
 
 /** Colour of the level name: the colour of the drones at death mode, else the secondary text colour. */

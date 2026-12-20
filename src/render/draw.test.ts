@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { ROUND_MAP, createState } from '../game';
 import { renderCoach } from './coach';
-import { COACH_SELECT, SELECT_HELP, fitView, hudBand, hudLayout, render, selectCount } from './draw';
+import { drawNaming } from './naming';
+import { COACH_SELECT, SELECT_HELP, fitView, hudBand, drawPlayer, drawWorld, hudLayout, render, selectCount } from './draw';
 
 /** A canvas context that records the text drawn on it. */
 function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
@@ -22,6 +23,46 @@ function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
   return { c: c as unknown as CanvasRenderingContext2D, texts };
 }
 
+function counter(): { c: CanvasRenderingContext2D; calls: Record<string, number> } {
+  const calls: Record<string, number> = {};
+  const c = new Proxy({} as Record<string, unknown>, {
+    get: (target, key) => {
+      if (key === 'measureText') return (value: string) => ({ width: value.length * 10 });
+      if (typeof key === 'string' && key in target) return target[key];
+      return () => {
+        calls[String(key)] = (calls[String(key)] ?? 0) + 1;
+      };
+    },
+    set: (target, key, value) => {
+      target[String(key)] = value;
+      return true;
+    },
+  });
+  return { c: c as unknown as CanvasRenderingContext2D, calls };
+}
+
+describe('accessible shapes', () => {
+  const view = { scale: 10, ox: 0, oy: 0 };
+  it('draws the player at every invulnerable moment', () => {
+    for (let i = 0; i < 20; i++) {
+      const { c, calls } = counter();
+      drawPlayer(c, { ...createState(1), invulnerableLeft: 0.05 + i * 0.1 }, view);
+      expect(calls.fillRect).toBeGreaterThan(0);
+    }
+  });
+  it('draws drones as discs and cores without arcs', () => {
+    const { c, calls } = counter();
+    drawWorld(c, createState(1, 'hard'), view);
+    expect(calls.arc).toBe(4);
+  });
+  it('keeps the naming cursor steady', () => {
+    for (const idle of [0, 0.6, 1.2]) {
+      const { c, texts } = recorder();
+      drawNaming(c, { mode: 'solo', stage: 'player', text: 'AB', player: '', coach: '', idle } as never, null, true, 800, 600, true);
+      expect(texts.some((t) => t.endsWith('_'))).toBe(true);
+    }
+  });
+});
 
 const VIEWS: readonly (readonly [number, number])[] = [
   [1600, 900],

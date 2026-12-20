@@ -139,5 +139,5 @@ export function drawBoard(
     c.textBaseline = 'middle';
     c.fillText(label, row.x + row.width * 0.02, row.y + row.height * 0.46);
   }
-  if (editable) text(c, BOARD_HINT, w * 0.75, h * 0.93, u * 1.4, COLORS.wall);
+  if (editable) text(c, BOARD_HINT, w * 0.75, h * 0.93, u * 1.4, COLORS.textSoft);
 }
