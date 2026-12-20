@@ -89,6 +89,18 @@ function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: bool
   text(c, TITLE_PROMPT, w / 2, h * 0.67, u * 2.4, COLORS.textSoft);
 }
 
+export const SOUND_KEY_HINT = 'M';
+
+/** The sound state, small, at the top left of the title. */
+export function drawSoundLine(c: CanvasRenderingContext2D, on: boolean, w: number, h: number): void {
+  const u = Math.min(w, h * 1.6) / 100;
+  c.font = `normal ${u * 1.8}px ${FONT}`;
+  c.fillStyle = COLORS.textSoft;
+  c.textAlign = 'left';
+  c.textBaseline = 'middle';
+  c.fillText(`Sound ${on ? 'on' : 'off'} · ${SOUND_KEY_HINT}`, w * 0.02, h * 0.04);
+}
+
 export const SELECT_HELP = '↑ ↓ level   → ← or tap: play now';
 export const COACH_SELECT = 'The player is choosing the level';
 const CORE_COLOR = COLORS.core;

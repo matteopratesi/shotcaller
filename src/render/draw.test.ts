@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ROUND_MAP, createState } from '../game';
 import { renderCoach } from './coach';
 import { drawNaming } from './naming';
-import { COACH_SELECT, SELECT_HELP, TITLE_PROMPT, fitView, hudBand, drawPlayer, drawWorld, hudLayout, render, selectCount } from './draw';
+import { COACH_SELECT, SELECT_HELP, TITLE_PROMPT, drawSoundLine, fitView, hudBand, drawPlayer, drawWorld, hudLayout, render, selectCount } from './draw';
 
 /** A canvas context that records the text drawn on it. */
 function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
@@ -132,5 +132,16 @@ describe('level choice screen', () => {
     renderCoach(c, selecting, [], 1600, 900);
     expect(texts).toContain(COACH_SELECT);
     expect(texts).toContain('5');
+  });
+});
+
+describe('drawSoundLine', () => {
+  it('says whether the sound is on or off', () => {
+    const on = recorder();
+    drawSoundLine(on.c, true, 1000, 600);
+    expect(on.texts).toEqual(['Sound on · M']);
+    const off = recorder();
+    drawSoundLine(off.c, false, 1000, 600);
+    expect(off.texts).toEqual(['Sound off · M']);
   });
 });

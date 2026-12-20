@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-export { render, END_PROMPT, SELECT_HELP, TITLE_PROMPT, type RenderOptions } from './draw';
+export { render, drawSoundLine, SOUND_KEY_HINT, END_PROMPT, SELECT_HELP, TITLE_PROMPT, type RenderOptions } from './draw';
 export { drawDemoOverlay, DEMO_LABEL, DEMO_PROMPT, wordLabel } from './caller';
 export { renderCoach, COACH_NAMING, COACH_TITLE, COACH_WAITING } from './coach';
 export { renderSplit, inBand } from './split';

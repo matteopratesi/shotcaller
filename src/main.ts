@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { createSound, loadSoundOn, saveSoundOn, soundEvents, type Sound } from './audio';
 import { EMPTY_HOLD, botStep, createBotMemory, gridFor, type BotMemory, type WordHold } from './bot';
 import { advanceDemo, createDemo, type Demo } from './demo';
 import { NO_INPUT, ROUND_MAP, coresTaken, createState, enterNaming, nextSeed, startRoundOn, step, type GameState } from './game';
@@ -6,7 +7,7 @@ import { combineInputs } from './input/combine';
 import { createGamepadInput } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
 import { createTouchInput } from './input/touch';
-import { drawDemoOverlay, drawNaming, drawNotice, drawStick, render, renderCoach, renderSolo, renderSplit } from './render';
+import { drawDemoOverlay, drawNaming, drawNotice, drawSoundLine, drawStick, render, renderCoach, renderSolo, renderSplit } from './render';
 import { createBoard, type BoardController } from './board';
 import { parseBoardEdit, parseBoardLevel, parseRole, parseSeed, parseSoak } from './role';
 import {
@@ -74,6 +75,8 @@ const playsLocally = role === 'player' || role === 'split' || role === 'solo';
 const gamepad = playsLocally && !soak ? createGamepadInput() : null;
 const touch = playsLocally && !soak ? createTouchInput(canvas) : null;
 const storage = browserStorage();
+const sound: Sound | null = playsLocally && !soak ? createSound() : null;
+sound?.setOn(loadSoundOn(storage));
 const gameMode: Mode = role === 'solo' ? 'solo' : 'duo';
 const board: BoardController | null =
   role === 'board' ? createBoard(canvas, storage, () => Date.now(), window, parseBoardLevel(window.location.search), parseBoardEdit(window.location.search)) : null;
@@ -131,7 +134,20 @@ const onNameKey = (e: KeyboardEvent): void => {
   namingEntry = namingKey(namingEntry, e.key, e.repeat);
   saveNamesOnce();
 };
+const onUnlock = (): void => sound?.unlock();
+const onSoundKey = (e: KeyboardEvent): void => {
+  if (sound === null || state.phase === 'naming') return;
+  if (e.key !== 'm' && e.key !== 'M') return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  sound.setOn(!sound.isOn());
+  saveSoundOn(storage, sound.isOn());
+};
 window.addEventListener('resize', resize);
+if (sound !== null) {
+  window.addEventListener('keydown', onUnlock);
+  window.addEventListener('pointerdown', onUnlock);
+  window.addEventListener('keydown', onSoundKey);
+}
 if (keyboard !== null && !soak) window.addEventListener('keydown', onNameKey);
 window.addEventListener('focus', onFocus);
 window.addEventListener('blur', onBlur);
@@ -231,10 +247,15 @@ function advance(): void {
     const pulse = { ...NO_INPUT, right: tapSteps > 0 };
     if (tapSteps > 0) tapSteps -= 1;
     const input = combineInputs(keyboard.read(), gamepad?.read() ?? NO_INPUT, touch?.read() ?? NO_INPUT, pulse);
+    const demoBefore = demo.active;
+    const stateBefore = state;
     const frame = advanceDemo(demo, state, input, STEP_SECONDS);
     demo = frame.demo;
     const before = frame.state.phase;
     state = soakMap(step(frame.state, frame.input, STEP_SECONDS));
+    if (sound !== null && !demoBefore && !frame.demo.active) {
+      for (const id of soundEvents(stateBefore, state)) sound.play(id);
+    }
     warmGrid();
     if (before === 'playing' && state.phase === 'end') {
       gamesPlayed += 1;
@@ -290,6 +311,7 @@ function frame(now: number): void {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
       if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh, STEADY_CURSOR);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
+      if (sound !== null && state.phase === 'title') drawSoundLine(c, sound.isOn(), bw, bh);
     });
   } else {
     if (role === 'solo') {
@@ -300,6 +322,7 @@ function frame(now: number): void {
     }
     if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h, STEADY_CURSOR);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
+    if (sound !== null && state.phase === 'title') drawSoundLine(ctx, sound.isOn(), w, h);
     coachButton?.setVisible(state.phase === 'title');
   }
   const stick = touch?.stick() ?? null;
@@ -324,6 +347,9 @@ function dispose(): void {
   window.removeEventListener('blur', onBlur);
   window.removeEventListener('keydown', onCoachKey);
   window.removeEventListener('keydown', onNameKey);
+  window.removeEventListener('keydown', onUnlock);
+  window.removeEventListener('pointerdown', onUnlock);
+  window.removeEventListener('keydown', onSoundKey);
 }
 
 if (import.meta.hot) {
