@@ -5,19 +5,44 @@ Today there are four levels on a new generated map every game, with the circle o
 
 Play online: https://matteopratesi.github.io/shotcaller/ (published from `main` with GitHub Actions).
 
-## Getting started
+Method: [METHODOLOGY.md](METHODOLOGY.md). How it was built with Junie: [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
-```sh
-npm ci
-npm run dev
-```
+## How to play
 
-Press an arrow key on the title screen to open the level choice. Move with the arrow keys and collect the 3 cores before the time runs out, avoiding the patrol drones: each hit costs 5 seconds (at Death mode one hit ends the round).
+One player moves in the dark and sees only a circle of light. The other sees the whole map in the coach window and can only talk.
+Take 3 cores before the time runs out (75 seconds, 90 at Easy) and avoid the patrol drones.
+Use the arrow keys, the gamepad d-pad or a dragged finger. **M** turns the sound off.
+Press an arrow key on the title screen to open the level choice. Each drone hit costs 5 seconds (at Death mode one hit ends the round).
 After the round, press an arrow key again (or wait) to return to the title, where the level is back to Normal; a key held from the previous game never starts anything.
+
+## At the booth
+
+**Setups**
+
+- Two screens: the player on one, the coach on the other, opened with **Open coach window**.
+- Three screens: the same, plus the leaderboard opened with **Open leaderboard** and shown full screen with F11.
+- One screen: open `?role=split`.
+- A visitor alone: **Play solo**.
+
+**Windows:** use the same browser and the same profile, and keep the player window visible. The reason is in [Roles](#roles).
+
+**Nothing to reset between players**
+
+- At the end of a game the title comes back clean by itself.
+- A key held down starts nothing.
+- After 20 seconds on the title the demo starts.
+- Names are typed on the player keyboard.
+
+**Operator:** a leaderboard row is deleted with `?role=board&edit=1`. See [Names and leaderboard](docs/DETAILS.md#names-and-leaderboard).
+
+**Network**
+
+- Once loaded, the page does not use the network: the windows talk through `BroadcastChannel` and the leaderboard is stored in the browser.
+- For a booth without internet, run `npm ci` and `npm run build`, then `npm run preview` on that PC.
 
 ## Controls
 
-- **Keyboard:** the arrow keys, as described above. In the names screen, Enter confirms and Esc skips.
+- **Keyboard:** the arrow keys. In the names screen, Enter confirms and Esc skips.
 - **Gamepad:** the d-pad or the left stick moves. `A` counts as an arrow key on the title, in the level choice and at the end of a game; in the names screen `A` confirms and `B` skips.
 - **Touch:** put a finger down and drag to move. Outside the game a tap counts as an arrow key, and in the names screen it confirms. The mouse does not move.
 
@@ -61,7 +86,12 @@ The windows must belong to the same browser (same profile): `BroadcastChannel` d
 
 The sounds are synthesized in the browser: there are no audio files. They play when a core is taken, on a hit, on each tick of the level-choice countdown, when the level changes, when a round starts, and when a round ends, won or out of time. They play only in the window that plays, and never during the demo. **M** turns them on and off (not while the names are being typed). The sound starts after the first key press, click or tap: browsers do not let a gamepad button start it. The choice stays in the browser.
 
-## Test and build
+## Development
+
+```sh
+npm ci
+npm run dev
+```
 
 ```sh
 npm run typecheck
@@ -76,6 +106,19 @@ Pull requests run typecheck, tests and build (`CI`).
 
 The static build is written to `dist/` (`npm run preview` serves it).
 
+## How it was built
+
+Junie wrote all the code, tests and documentation in this repository, from written task specs. I chose the idea, decided the open design questions and approved every merge.
+The project is a WebStorm project, with the shared settings in `.idea`.
+Junie ran from the command line.
+Details: [AI_SHOWCASE.md](AI_SHOWCASE.md).
+
+## More details
+
+[docs/DETAILS.md](docs/DETAILS.md) has the sections moved out of this file: Maps, Solo mode, Names and leaderboard (the board window and where the data is), Demo, The bot and Endless run.
+
 ## License
 
 Apache-2.0, see [LICENSE](LICENSE).
+
+Shotcaller is an independent entry to the Cloud9 x JetBrains "Sky's The Limit" hackathon. It is not affiliated with, endorsed or sponsored by Cloud9 or JetBrains.
