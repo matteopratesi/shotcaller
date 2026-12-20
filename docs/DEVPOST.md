@@ -10,7 +10,7 @@ Booth games are often aim or reflex tests for one person, and the queue watches.
 
 Shotcaller is a cooperative game for two. The player moves in the dark and sees only a circle of light. The coach sees the whole map in another window and can only talk. They take 3 cores before the time runs out (75 seconds, 90 at Easy) and avoid the patrol drones.
 
-There are four levels (Easy, Normal, Hard, Death mode) and a new generated map every game. A visitor alone can play solo, with an automatic caller. A local leaderboard with names runs in its own window and works without a network. The full loop, from title to leaderboard, takes under 3 minutes. It plays with keyboard, gamepad or touch.
+There are four levels (Easy, Normal, Hard, Death mode) and a new generated map every game. A visitor alone can play solo, with an automatic caller. A local leaderboard with names runs in its own window and works without a network. The full loop, from title to leaderboard, usually takes under 3 minutes. It plays with keyboard, gamepad or touch.
 
 How the game answers the brief is in [METHODOLOGY.md](https://github.com/matteopratesi/shotcaller/blob/main/METHODOLOGY.md).
 

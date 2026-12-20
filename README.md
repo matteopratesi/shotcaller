@@ -38,7 +38,7 @@ After the round, press an arrow key again (or wait) to return to the title, wher
 **Network**
 
 - Once loaded, the page does not use the network: the windows talk through `BroadcastChannel` and the leaderboard is stored in the browser.
-- For a booth without internet, run `npm ci` and `npm run build`, then `npm run preview` on that PC.
+- For a booth without internet, run `npm ci` and `npm run build` on that PC while it is still online, then `npm run preview` at the booth.
 
 ## Controls
 

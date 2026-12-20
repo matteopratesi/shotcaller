@@ -16,10 +16,10 @@ Shotcaller is an asymmetric cooperative game for two. The player sees only a cir
 
 ## How it answers each request
 
-- **Short game:** a round lasts 75 seconds (90 at Easy). The full loop of title, level choice, round, score, names and leaderboard takes under 3 minutes.
+- **Short game:** a round lasts 75 seconds (90 at Easy). The full loop of title, level choice, round, score, names and leaderboard usually takes under 3 minutes.
 - **No tutorial:** the title says "One sees. One moves. Talk." and the controls are the arrow keys.
 - **Ready for the booth:** the title is clean after every game, and the demo starts after 20 seconds. The `?soak=1` mode plays by itself, 20 times faster. A durability test runs on 200 generated maps per level.
-- **Leaderboard:** the `board` window is for the third screen. It shows the top 10 of today and of all time for each level, updates by itself, is saved in the browser and needs no network.
+- **Leaderboard:** the `board` window is for the third screen. For each level it shows the top 10 of today and of all time for two-player games, and the all-time top 5 of solo, updates by itself, is saved in the browser and needs no network.
 - **Replay value:** every game has a new map, and there are four levels: Easy, Normal, Hard and Death mode.
 - **A visitor alone:** solo mode has an automatic caller that sees only what a coach would see.
 - **Spectators:** the coach window shows everything, so the queue can follow the game.
