@@ -12,15 +12,15 @@ Booth games are often aim or reflex tests for one person (the category page itse
 
 ## The idea
 
-Shotcaller is an asymmetric cooperative game for two. The player, a little robot, sees only a circle of light and can only move. The coach sees the whole map and can only talk. The goal is simple: take 3 batteries before the time runs out and avoid the bugs on patrol. Each bug hit costs 5 seconds, and at Death mode one hit ends the round. The skill it trains is communication under pressure: short and clear directions, when to stop, when to go.
+Shotcaller is an asymmetric cooperative game for two. The player, a little robot, sees only a circle of light and can only move. The coach sees the whole map and can only talk. The goal is simple: take the batteries (3 at Easy up to 6 at Death mode) before the time runs out and avoid the bugs on patrol. Each bug hit costs 5 seconds, and at Death mode one hit ends the round. The skill it trains is communication under pressure: short and clear directions, when to stop, when to go.
 
 ## How it answers each request
 
-- **Short game:** a round lasts 75 seconds (90 at Easy). The full loop of title, level choice, round, score, names and leaderboard usually takes under 3 minutes.
+- **Short game:** a round lasts 90 seconds (75 at Normal). The full loop of title, level choice, round, score, names and leaderboard usually takes under 3 minutes.
 - **No tutorial:** the title says "One sees. One moves. Talk." and the controls are the arrow keys.
 - **Ready for the booth:** the title is clean after every game, and the demo starts after 20 seconds. The `?soak=1` mode plays by itself, 20 times faster. A durability test runs on 200 generated maps per level.
 - **Leaderboard:** the `board` window is for the third screen. For each level it shows the top 10 of today and of all time for two-player games, and the all-time top 5 of solo, updates by itself, is saved in the browser and needs no network.
-- **Replay value:** every game has a new map, and there are four levels: Easy, Normal, Hard and Death mode.
+- **Replay value:** every game has a new map, and there are four levels: Easy, Normal, Hard and Death mode. The levels also grow in the number of batteries and in the size of the maze.
 - **A visitor alone:** solo mode has an automatic caller that sees only what a coach would see.
 - **Spectators:** the coach window shows everything, so the queue can follow the game.
 - **Input:** keyboard, gamepad and touch.
