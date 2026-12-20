@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from './palette';
 import type { CallWord } from '../bot';
 import { text } from './draw';
 
@@ -51,6 +52,6 @@ export function drawPause(c: CanvasRenderingContext2D, cx: number, cy: number, s
 /** "DEMO" and the invitation to play, over the running demo round. */
 export function drawDemoOverlay(c: CanvasRenderingContext2D, w: number, h: number): void {
   const u = Math.min(w, h * 1.6) / 100;
-  text(c, DEMO_LABEL, w * 0.12, u * 5, u * 6, '#ff4d5e', 'bold');
-  text(c, DEMO_PROMPT, w / 2, h - u * 4, u * 3, '#ffffff', 'bold');
+  text(c, DEMO_LABEL, w * 0.12, u * 5, u * 6, COLORS.drone, 'bold');
+  text(c, DEMO_PROMPT, w / 2, h - u * 4, u * 3, COLORS.white, 'bold');
 }

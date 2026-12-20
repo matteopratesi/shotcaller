@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from './palette';
 import type { NamingState } from '../scores';
 import { text } from './draw';
 
@@ -29,15 +30,15 @@ export function drawNaming(
   c.fillRect(0, 0, w, h);
   if (naming.stage === 'saved') {
     if (!stored) {
-      text(c, 'NOT SAVED', w / 2, h * 0.45, u * 6, '#8a91a5', 'bold');
+      text(c, 'NOT SAVED', w / 2, h * 0.45, u * 6, COLORS.textSoft, 'bold');
       return;
     }
-    text(c, 'SAVED', w / 2, h * 0.38, u * 4, '#4dffd0', 'bold');
-    if (place !== null) text(c, place, w / 2, h * 0.52, u * 10, '#ffd34d', 'bold');
+    text(c, 'SAVED', w / 2, h * 0.38, u * 4, COLORS.core, 'bold');
+    if (place !== null) text(c, place, w / 2, h * 0.52, u * 10, COLORS.player, 'bold');
     return;
   }
-  text(c, namingLabel(naming), w / 2, h * 0.3, u * 4.5, '#4dffd0', 'bold');
+  text(c, namingLabel(naming), w / 2, h * 0.3, u * 4.5, COLORS.core, 'bold');
   const cursor = Math.floor(naming.idle * 2) % 2 === 0 ? '_' : ' ';
-  text(c, `${naming.text}${cursor}`, w / 2, h * 0.5, u * 9, '#ffd34d', 'bold');
-  text(c, NAMING_HINT, w / 2, h * 0.7, u * 2.4, '#8a91a5');
+  text(c, `${naming.text}${cursor}`, w / 2, h * 0.5, u * 9, COLORS.player, 'bold');
+  text(c, NAMING_HINT, w / 2, h * 0.7, u * 2.4, COLORS.textSoft);
 }

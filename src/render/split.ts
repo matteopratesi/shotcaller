@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from './palette';
 import type { GameState, Vec } from '../game';
 import { renderCoach } from './coach';
 import { render } from './draw';
@@ -35,6 +36,6 @@ export function renderSplit(
     onLeft?.(c, bw, bh);
   });
   inBand(c, half, w - half, h, (bw, bh) => renderCoach(c, state, trail, bw, bh));
-  c.fillStyle = '#5b6a8f';
+  c.fillStyle = COLORS.wall;
   c.fillRect(half - 1, 0, 2, h);
 }

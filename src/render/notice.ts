@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { COLORS } from './palette';
 import { text } from './draw';
 
 /** Largest share of the canvas width a notice may take. */
@@ -32,5 +33,5 @@ export function drawNotice(
     c.font = `bold ${s}px system-ui, sans-serif`;
     return c.measureText(message).width;
   });
-  text(c, message, w / 2, h / 2, size, '#ffffff', 'bold');
+  text(c, message, w / 2, h / 2, size, COLORS.white, 'bold');
 }
