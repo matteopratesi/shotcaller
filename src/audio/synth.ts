@@ -115,7 +115,7 @@ export function createSound(makeContext: () => AudioLike | null = defaultContext
       }
     },
     play(id: SoundId): void {
-      if (audio === null || !on) return;
+      if (audio === null || !on || audio.state !== 'running') return;
       try {
         let start = audio.currentTime;
         for (const note of SOUNDS[id]) {

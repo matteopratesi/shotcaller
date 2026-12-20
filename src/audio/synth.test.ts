@@ -64,6 +64,14 @@ describe('createSound', () => {
     expect(freqs).toEqual([]);
   });
 
+  it('drops cues while the context is not running', () => {
+    const { ctx, freqs } = fakeContext('suspended');
+    const sound = createSound(() => ctx);
+    sound.unlock();
+    sound.play('core');
+    expect(freqs).toEqual([]);
+  });
+
   it('resumes a suspended context', () => {
     const { ctx, resumed } = fakeContext('suspended');
     createSound(() => ctx).unlock();
