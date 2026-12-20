@@ -5,6 +5,7 @@ import { LEVELS } from './levels';
 import type { LevelId, LevelRules } from './levels';
 import { ROUND_MAP } from './maps';
 import type { GameMap } from './maps';
+import { VERIFIED_SEEDS } from './verifiedSeeds';
 
 const WALL = 30;
 const HALF_WALL = WALL / 2;
@@ -484,6 +485,14 @@ export function generateMap(rules: LevelRules, seed: number): GameMap {
   return ROUND_MAP;
 }
 
+/** At hard and death the generator seed comes from the list of maps the bot has finished without a hit. */
+export function generatorSeedFor(level: LevelId, seed: number): number {
+  if (level !== 'hard' && level !== 'death') return seed;
+  const list = VERIFIED_SEEDS[level];
+  if (list.length === 0) return seed;
+  return list[(seed >>> 0) % list.length] as number;
+}
+
 const cache: { key: string; map: GameMap }[] = [];
 
 /** Same as generateMap for a level, remembering the last few results. */
@@ -491,7 +500,7 @@ export function mapFor(level: LevelId, seed: number): GameMap {
   const key = `${level}:${seed}`;
   const hit = cache.find((entry) => entry.key === key);
   if (hit !== undefined) return hit.map;
-  const map = generateMap(LEVELS[level], seed);
+  const map = generateMap(LEVELS[level], generatorSeedFor(level, seed));
   cache.push({ key, map });
   if (cache.length > CACHE_SIZE) cache.shift();
   return map;

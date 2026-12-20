@@ -7,3 +7,4 @@ export { createState, startRound, startRoundOn, enterNaming, coresTaken } from '
 export { step, moveDrone } from './step';
 export * from './levels';
 export * from './mapgen';
+export * from './verifiedSeeds';

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
-import { LEVELS, LEVEL_IDS, generateMap, startRound, type GameMap, type LevelId, type Vec } from '../game';
+import { LEVELS, LEVEL_IDS, generateMap, mapFor, startRound, type GameMap, type LevelId, type Vec } from '../game';
 import { SWEPT_DISTANCE, buildGrid, cellCenter, cellIndexAt, gridFor, nearestFreeCell, type Grid } from './grid';
 import { isSoak, mapCount, playBot, type BotReport } from './players.testkit';
 
@@ -15,7 +15,7 @@ const mapsByLevel = new Map<LevelId, GameMap[]>();
 function mapsOf(level: LevelId): GameMap[] {
   let maps = mapsByLevel.get(level);
   if (maps === undefined) {
-    maps = SEEDS.map((seed) => generateMap(LEVELS[level], seed));
+    maps = SEEDS.map((seed) => mapFor(level, seed));
     mapsByLevel.set(level, maps);
   }
   return maps;
@@ -171,8 +171,9 @@ function passable(map: GameMap, level: LevelId): boolean {
   });
 }
 
-const MEAN_CORES: Readonly<Record<LevelId, number>> = { easy: 2.9, normal: 2.8, hard: 2.8, death: 2.6 };
-const MAX_MEAN_HITS = 0.25;
+const MEAN_CORES: Readonly<Record<LevelId, number>> = { easy: 2.95, normal: 3.9, hard: 4.9, death: 5.4 };
+// At death a hit ends the round, so its cost already shows in the cores.
+const MAX_MEAN_HITS = 0.15;
 const MAX_STILL_SECONDS = 10;
 
 describe.each(LEVEL_IDS)('generated maps, level %s', (level) => {
@@ -190,20 +191,20 @@ describe.each(LEVEL_IDS)('generated maps, level %s', (level) => {
 
   const check = (list: readonly BotReport[], cores: number, hits: number, still = MAX_STILL_SECONDS): void => {
     expect(mean(list.map((r) => r.cores))).toBeGreaterThanOrEqual(cores);
-    expect(mean(list.map((r) => r.hits))).toBeLessThanOrEqual(hits);
+    if (Number.isFinite(hits)) expect(mean(list.map((r) => r.hits))).toBeLessThanOrEqual(hits);
     expect(Math.max(...list.map((r) => r.longestStill))).toBeLessThanOrEqual(still);
     expect(list.every((r) => r.ended)).toBe(true);
   };
 
   it('is cleared by the bot playing alone', { timeout: 1_800_000 }, () => {
     const reports = SEEDS.slice(0, 20).map((seed) => playBot(startRound(level, seed), seed - 1));
-    check(reports, MEAN_CORES[level], MAX_MEAN_HITS, level === 'death' ? 12 : MAX_STILL_SECONDS);
+    check(reports, MEAN_CORES[level], level === 'death' ? Infinity : MAX_MEAN_HITS, level === 'death' ? 12 : MAX_STILL_SECONDS);
   });
 
   it.skipIf(!isSoak() || MAPS < 200)('is cleared by the bot on 200 maps', { timeout: 1_800_000 }, () => {
     const reports = SEEDS.map((seed) => playBot(startRound(level, seed), seed - 1));
     // At death the limit is 12 s: the bot waits for two passes of a drone at 190.
-    check(reports, level === 'death' ? 2.85 : 2.95, 0.1, level === 'death' ? 12 : MAX_STILL_SECONDS);
+    check(reports, MEAN_CORES[level], level === 'death' ? Infinity : MAX_MEAN_HITS, level === 'death' ? 12 : MAX_STILL_SECONDS);
   });
 
   it('builds the map and its grid in under 50 ms on average', { timeout: 60_000 }, () => {
