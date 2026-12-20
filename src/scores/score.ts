@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { MAX_CORE_COUNT, LEVELS, isLevelId, type LevelId } from '../game';
+import { LEVELS, isLevelId, type LevelId } from '../game';
 
 export type Mode = 'duo' | 'solo';
 export type Level = LevelId;
@@ -80,7 +80,7 @@ export function parseScore(value: unknown): Score | null {
     if (mode === 'solo' ? coach !== '' : !isValidName(coach)) return null;
     if (typeof coach !== 'string') return null;
     if (!isInt(score, 0, MAX_SCORE)) return null;
-    if (!isInt(cores, 0, MAX_CORE_COUNT)) return null;
+    if (!isInt(cores, 0, LEVELS[level].cores)) return null;
     if (!isInt(secondsLeft, 0, LEVELS[level].roundSeconds)) return null;
     if (!isInt(hits, 0, Math.min(MAX_HITS, LEVELS[level].maxHits))) return null;
     if (!isDay(day)) return null;
