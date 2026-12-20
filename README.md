@@ -78,6 +78,13 @@ The drones are deterministic, so the caller does not react to them: it plays the
 
 `?soak=1` (roles `player` and `solo` only) plays the demo again and again, 20 times faster (more steps per frame). A box shows the games played, the average time per frame over the last 60 frames and, if the browser exposes it, the JS memory in use. Without `?soak=1` nothing changes.
 
+## Accessibility
+
+- Texts have a contrast of at least 4.5:1 on the background; walls, drones, cores and the player have at least 3:1. The tests check this.
+- Drones, cores and the player are also told apart by shape: a red disc with a dark X, a diamond, a square.
+- Nothing blinks: while invulnerable the player is semi-transparent with an outline.
+- With the system "reduce motion" preference, the naming cursor does not blink.
+
 ## Test and build
 
 ```sh
