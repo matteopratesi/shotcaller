@@ -4,7 +4,7 @@ import type { CallWord } from '../bot';
 import { text } from './draw';
 
 export const DEMO_LABEL = 'DEMO';
-export const DEMO_PROMPT = 'Press an arrow key to play';
+export const DEMO_PROMPT = 'Press an arrow key or tap to play';
 
 /** The word as shown on screen. */
 export function wordLabel(word: CallWord): string {

@@ -5,7 +5,7 @@ import { text } from './draw';
 
 export const PLAYER_PROMPT = 'PLAYER NAME';
 export const COACH_PROMPT = 'COACH NAME';
-export const NAMING_HINT = 'Enter: confirm   Esc: skip';
+export const NAMING_HINT = 'Enter or tap: confirm   Esc: skip   Pad: A / B';
 
 /** Label above the field for the current stage. */
 export function namingLabel(naming: NamingState): string {

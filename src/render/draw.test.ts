@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ROUND_MAP, createState } from '../game';
 import { renderCoach } from './coach';
 import { drawNaming } from './naming';
-import { COACH_SELECT, SELECT_HELP, fitView, hudBand, drawPlayer, drawWorld, hudLayout, render, selectCount } from './draw';
+import { COACH_SELECT, SELECT_HELP, TITLE_PROMPT, fitView, hudBand, drawPlayer, drawWorld, hudLayout, render, selectCount } from './draw';
 
 /** A canvas context that records the text drawn on it. */
 function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
@@ -119,7 +119,7 @@ describe('level choice screen', () => {
     expect(texts).toContain('EASY');
     expect(texts).toContain('DEATH MODE');
     expect(texts).toContain('4');
-    expect(texts).not.toContain('Press an arrow key to start');
+    expect(texts).not.toContain(TITLE_PROMPT);
   });
 
   it('counts from 5 to 1', () => {

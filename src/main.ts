@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { EMPTY_HOLD, botStep, createBotMemory, gridFor, type BotMemory, type WordHold } from './bot';
 import { advanceDemo, createDemo, type Demo } from './demo';
-import { ROUND_MAP, coresTaken, createState, enterNaming, nextSeed, startRoundOn, step, type GameState } from './game';
+import { NO_INPUT, ROUND_MAP, coresTaken, createState, enterNaming, nextSeed, startRoundOn, step, type GameState } from './game';
+import { combineInputs } from './input/combine';
+import { createGamepadInput } from './input/gamepad';
 import { createKeyboardInput } from './input/keyboard';
-import { drawDemoOverlay, drawNaming, drawNotice, render, renderCoach, renderSolo, renderSplit } from './render';
+import { createTouchInput } from './input/touch';
+import { drawDemoOverlay, drawNaming, drawNotice, drawStick, render, renderCoach, renderSolo, renderSplit } from './render';
 import { createBoard, type BoardController } from './board';
 import { parseBoardEdit, parseBoardLevel, parseRole, parseSeed, parseSoak } from './role';
 import {
@@ -43,6 +46,7 @@ const MAX_STEPS_PER_FRAME = 5;
 const COACH_KEY_WARNING_MS = 3000;
 const CLICK_TO_PLAY = 'Click here to play';
 const KEYBOARD_ON_COACH = 'The keyboard is on the coach window: click the player window';
+const TAP_PULSE_STEPS = 6;
 
 const role = parseRole(window.location.search);
 const soak = parseSoak(window.location.search, role);
@@ -66,6 +70,9 @@ function openTransport(): Transport | null {
 
 const windowId = createWindowId();
 const keyboard = role === 'coach' || role === 'board' ? null : createKeyboardInput();
+const playsLocally = role === 'player' || role === 'split' || role === 'solo';
+const gamepad = playsLocally && !soak ? createGamepadInput() : null;
+const touch = playsLocally && !soak ? createTouchInput(canvas) : null;
 const storage = browserStorage();
 const gameMode: Mode = role === 'solo' ? 'solo' : 'duo';
 const board: BoardController | null =
@@ -101,6 +108,7 @@ let namingPending = false;
 let namingSaved = false;
 let namingStored = false;
 let placeText: string | null = null;
+let tapSteps = 0;
 
 function resize(): void {
   const dpr = window.devicePixelRatio || 1;
@@ -197,12 +205,33 @@ function earnsNames(finished: GameState, wasDemo: boolean): boolean {
   );
 }
 
+/** Taps and pad buttons, once per frame: they confirm names, or press "right" for a moment elsewhere. */
+function takeActions(): void {
+  const tap = touch?.takeTap() ?? false;
+  const action = gamepad?.takeAction() ?? null;
+  if (state.phase === 'naming' && namingEntry !== null) {
+    if (tap || action === 'confirm') namingEntry = namingKey(namingEntry, 'Enter', false);
+    else if (action === 'skip') namingEntry = namingKey(namingEntry, 'Escape', false);
+    else return;
+    saveNamesOnce();
+    return;
+  }
+  const phase = state.phase;
+  if ((phase === 'title' || phase === 'select' || phase === 'end' || demo.active) && (tap || action === 'confirm')) {
+    tapSteps = TAP_PULSE_STEPS;
+  }
+}
+
 function advance(): void {
   if (keyboard === null) return;
+  takeActions();
   const maxAccumulated = STEP_SECONDS * MAX_STEPS_PER_FRAME * speed;
   if (accumulator > maxAccumulated) accumulator = maxAccumulated;
   while (accumulator >= STEP_SECONDS) {
-    const frame = advanceDemo(demo, state, keyboard.read(), STEP_SECONDS);
+    const pulse = { ...NO_INPUT, right: tapSteps > 0 };
+    if (tapSteps > 0) tapSteps -= 1;
+    const input = combineInputs(keyboard.read(), gamepad?.read() ?? NO_INPUT, touch?.read() ?? NO_INPUT, pulse);
+    const frame = advanceDemo(demo, state, input, STEP_SECONDS);
     demo = frame.demo;
     const before = frame.state.phase;
     state = soakMap(step(frame.state, frame.input, STEP_SECONDS));
@@ -273,6 +302,8 @@ function frame(now: number): void {
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
     coachButton?.setVisible(state.phase === 'title');
   }
+  const stick = touch?.stick() ?? null;
+  if (stick !== null) drawStick(ctx, stick, window.devicePixelRatio || 1);
   frameMeter.add(performance.now() - workStart);
   soakPanel?.update({ games: gamesPlayed, frameMillis: frameMeter.average() });
   frameId = requestAnimationFrame(frame);
@@ -282,6 +313,7 @@ frameId = requestAnimationFrame(frame);
 function dispose(): void {
   cancelAnimationFrame(frameId);
   keyboard?.dispose();
+  touch?.dispose();
   board?.dispose();
   playerLink?.dispose();
   coachLink?.dispose();

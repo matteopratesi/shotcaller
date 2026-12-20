@@ -78,15 +78,18 @@ export interface RenderOptions {
   readonly hud?: boolean;
 }
 
+export const TITLE_PROMPT = 'Arrow keys, d-pad or tap to start';
+export const END_PROMPT = 'Press an arrow key or tap';
+
 function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: boolean): void {
   const u = Math.min(w, h * 1.6) / 100;
   text(c, 'SHOTCALLER', w / 2, h * 0.4, u * 10, COLORS.player, 'bold');
   text(c, 'One sees. One moves. Talk.', w / 2, h * 0.52, u * 3.2, COLORS.text);
   if (solo) text(c, 'Solo mode: the caller tells you where to go', w / 2, h * 0.59, u * 2.2, COLORS.core);
-  text(c, 'Press an arrow key to start', w / 2, h * 0.67, u * 2.4, COLORS.textSoft);
+  text(c, TITLE_PROMPT, w / 2, h * 0.67, u * 2.4, COLORS.textSoft);
 }
 
-export const SELECT_HELP = '↑ ↓ level   → or ← play now';
+export const SELECT_HELP = '↑ ↓ level   → ← or tap: play now';
 export const COACH_SELECT = 'The player is choosing the level';
 const CORE_COLOR = COLORS.core;
 
@@ -146,7 +149,7 @@ export function drawEnd(
   ];
   lines.forEach((line, i) => text(c, line, w / 2, h * (0.4 + i * 0.1), u * 3.4, COLORS.text));
   if (showPrompt && state.phaseTime >= END_LOCK_SECONDS) {
-    text(c, 'Press an arrow key', w / 2, h * 0.78, u * 2.6, COLORS.textSoft);
+    text(c, END_PROMPT, w / 2, h * 0.78, u * 2.6, COLORS.textSoft);
   }
 }
 
