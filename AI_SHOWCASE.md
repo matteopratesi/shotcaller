@@ -1,6 +1,6 @@
 # Shotcaller: how it was built with Junie
 
-This file is for the bonus and as an explanation of the tools.
+This is the case study for the Best AI-Powered Workflow Story bonus, and the explanation of the JetBrains tools used.
 
 ## In short
 
@@ -9,7 +9,6 @@ This file is for the bonus and as an explanation of the tools.
 - 384 tests.
 - 25.94 dollars of JetBrains AI credits (AI Ultimate plan).
 - Junie wrote all the code, tests and documentation in this repository, from written task specs. I chose the idea, decided the open design questions and approved every merge.
-- Every task was checked before its pull request: typecheck, tests and build, a run in the browser for anything visible, and from phase 3A on a soak run with the bot. Each pull request got an automated review, and Junie fixed the valid findings before the merge.
 
 ## JetBrains tools and what each one did
 
@@ -28,9 +27,9 @@ This file is for the bonus and as an explanation of the tools.
 
 ## The loop of each phase
 
-Spec, then a Junie task, then the checks, then a pull request, then the automated review, then one task of fixes, then the merge.
+Spec, then a Junie task, then the checks, then a pull request, then the automated review, then the fixes, then the merge.
 
-Junie wrote all the code, tests and documentation from the written specs. I chose the idea, decided the open design questions and approved every merge. Every task was checked before its pull request: typecheck, tests and build, a run in the browser for anything visible, and from phase 3A on a soak run with the bot. Each pull request got an automated review, and Junie fixed the valid findings before the merge.
+Every task was checked before its pull request: typecheck, tests and build, a run in the browser for anything visible, and from phase 3A on a soak run with the bot. Each pull request got an automated review, and Junie fixed the valid findings before the merge.
 
 ## Phases and costs
 
@@ -55,7 +54,7 @@ These documents were written by Junie in a later task, which is not in the table
 - The two most expensive tasks were about the automatic caller. One tuned it by trial and error (7.47 dollars) and one rewrote it (4.79). Together they are almost half of the total. After that, the specs carried the values to use, and when a test did not pass Junie stopped and reported the numbers instead of tuning.
 - In one task a test asked for by the spec was wrong. Junie reported it with the numbers instead of bending the code to make it pass.
 - At the start Junie also ran the browser checks, and one task left headless browsers running. After that Junie ran only typecheck and tests, the browser checks were done separately, and a server is stopped only by its PID.
-- The automated review of every pull request found real defects, which Junie fixed before the merge.
+- The automated review of every pull request found real problems, which Junie fixed before the merge.
 
 ## How to repeat it
 
