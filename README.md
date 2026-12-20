@@ -121,6 +121,6 @@ Details: [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## License
 
-Apache-2.0, see [LICENSE](LICENSE).
+Copyright 2026 Matteo Pratesi. Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 Shotcaller is an independent entry to the Cloud9 x JetBrains "Sky's The Limit" hackathon. It is not affiliated with, endorsed or sponsored by Cloud9 or JetBrains.
