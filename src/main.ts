@@ -138,7 +138,7 @@ const onUnlock = (): void => sound?.unlock();
 const onSoundKey = (e: KeyboardEvent): void => {
   if (sound === null || state.phase === 'naming') return;
   if (e.key !== 'm' && e.key !== 'M') return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   sound.setOn(!sound.isOn());
   saveSoundOn(storage, sound.isOn());
 };
@@ -225,6 +225,7 @@ function earnsNames(finished: GameState, wasDemo: boolean): boolean {
 function takeActions(): void {
   const tap = touch?.takeTap() ?? false;
   const action = gamepad?.takeAction() ?? null;
+  if (action !== null) sound?.unlock();
   if (state.phase === 'naming' && namingEntry !== null) {
     if (tap || action === 'confirm') namingEntry = namingKey(namingEntry, 'Enter', false);
     else if (action === 'skip') namingEntry = namingKey(namingEntry, 'Escape', false);
