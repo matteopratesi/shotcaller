@@ -79,6 +79,7 @@ export function createTouchInput(target: EventTarget, now: () => number = () => 
     const e = event as PointerLike;
     if (!accepts(e) || touch === null || e.pointerId !== touch.id) return;
     e.preventDefault();
+    if (e.type === 'pointerup') touch.maxMove = Math.max(touch.maxMove, Math.hypot(e.clientX - touch.ox, e.clientY - touch.oy));
     if (e.type === 'pointerup' && now() - touch.start < TAP_MS && touch.maxMove < DEAD_ZONE_PX) tap = true;
     touch = null;
   };

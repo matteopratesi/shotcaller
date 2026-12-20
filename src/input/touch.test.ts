@@ -41,6 +41,13 @@ describe('createTouchInput', () => {
     expect(input.takeTap()).toBe(false);
   });
 
+  it('does not tap when released far from where it started', () => {
+    const { target, input } = setup();
+    target.dispatchEvent(pointer('pointerdown', 'touch', 100, 100));
+    target.dispatchEvent(pointer('pointerup', 'touch', 160, 100));
+    expect(input.takeTap()).toBe(false);
+  });
+
   it('does not tap on a slow touch', () => {
     const { target, clock, input } = setup();
     target.dispatchEvent(pointer('pointerdown', 'touch', 100, 100));
