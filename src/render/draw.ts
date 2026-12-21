@@ -98,7 +98,46 @@ export function text(
   c.fillText(value, x, y);
 }
 
+/** Texts are never smaller than this on screen, in CSS pixels. */
+export const MIN_TEXT_CSS_PX = 14;
+const FIT_SHARE = 0.92;
+
+/**
+ * Size to draw `value` at: `size`, raised to 14 CSS pixels, unless that does not fit in 92% of the
+ * width `w`: then it shrinks until it does.
+ */
+export function readableSize(
+  c: CanvasRenderingContext2D,
+  value: string,
+  size: number,
+  weight: string,
+  w: number,
+  dpr: number,
+): number {
+  const min = MIN_TEXT_CSS_PX * dpr;
+  if (size >= min) return size;
+  c.font = `${weight} ${min}px ${FONT}`;
+  const natural = c.measureText(value).width;
+  return natural > w * FIT_SHARE ? (min * w * FIT_SHARE) / natural : min;
+}
+
+function readable(
+  c: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  weight: string,
+  w: number,
+  dpr: number,
+): void {
+  text(c, value, x, y, readableSize(c, value, size, weight, w, dpr), color, weight);
+}
+
 export interface RenderOptions {
+  /** Touch screen: the level choice help talks about dragging and tapping. */
+  readonly touch?: boolean;
   /** Solo game: the title and the end screen say so. */
   readonly solo?: boolean;
   /** False leaves the timer and the cores off the map (the solo panel shows them). */
@@ -110,27 +149,29 @@ export interface RenderOptions {
 export const TITLE_PROMPT = 'Arrow keys, d-pad or tap to start';
 export const END_PROMPT = 'Press an arrow key or tap';
 
-function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: boolean): void {
+function drawTitle(c: CanvasRenderingContext2D, w: number, h: number, solo: boolean, dpr: number): void {
   const u = Math.min(w, h * 1.6) / 100;
   text(c, 'SHOTCALLER', w / 2, h * 0.4, u * 10, COLORS.player, 'bold');
-  text(c, 'One sees. One moves. Talk.', w / 2, h * 0.52, u * 3.2, COLORS.text);
-  if (solo) text(c, 'Solo mode: the caller tells you where to go', w / 2, h * 0.59, u * 2.2, COLORS.core);
-  text(c, TITLE_PROMPT, w / 2, h * 0.67, u * 2.4, COLORS.textSoft);
+  readable(c, 'One sees. One moves. Talk.', w / 2, h * 0.52, u * 3.2, COLORS.text, 'normal', w, dpr);
+  if (solo) readable(c, 'Solo mode: the caller tells you where to go', w / 2, h * 0.59, u * 2.2, COLORS.core, 'normal', w, dpr);
+  readable(c, TITLE_PROMPT, w / 2, h * 0.67, u * 2.4, COLORS.textSoft, 'normal', w, dpr);
 }
 
 export const SOUND_KEY_HINT = 'M';
 
 /** The sound state, small, at the top left of the title. */
-export function drawSoundLine(c: CanvasRenderingContext2D, on: boolean, w: number, h: number): void {
+export function drawSoundLine(c: CanvasRenderingContext2D, on: boolean, w: number, h: number, dpr = 1): void {
   const u = Math.min(w, h * 1.6) / 100;
-  c.font = `normal ${u * 1.8}px ${FONT}`;
+  const label = `Sound ${on ? 'on' : 'off'} · ${SOUND_KEY_HINT}`;
+  c.font = `normal ${readableSize(c, label, u * 1.8, 'normal', w, dpr)}px ${FONT}`;
   c.fillStyle = COLORS.textSoft;
   c.textAlign = 'left';
   c.textBaseline = 'middle';
-  c.fillText(`Sound ${on ? 'on' : 'off'} · ${SOUND_KEY_HINT}`, w * 0.02, h * 0.04);
+  c.fillText(label, w * 0.02, h * 0.04);
 }
 
 export const SELECT_HELP = '↑ ↓ level   → ← or tap: play now';
+export const SELECT_HELP_TOUCH = 'Drag ↑ ↓: level   Tap: play now';
 export const COACH_SELECT = 'The player is choosing the level';
 const CORE_COLOR = COLORS.core;
 
@@ -146,6 +187,8 @@ export function drawSelect(
   w: number,
   h: number,
   coach = false,
+  dpr = 1,
+  touch = false,
 ): void {
   const u = Math.min(w, h * 1.6) / 100;
   const chosen = u * (coach ? 3.6 : 5.4);
@@ -156,19 +199,20 @@ export function drawSelect(
     const y = h * (top + i * gap);
     const label = LEVELS[id].label;
     if (id !== state.level) {
-      text(c, label, w / 2, y, other, SECONDARY_COLOR, 'bold');
+      readable(c, label, w / 2, y, other, SECONDARY_COLOR, 'bold', w, dpr);
       return;
     }
     const color = id === 'death' ? DRONE_COLOR : CORE_COLOR;
-    text(c, label, w / 2, y, chosen, color, 'bold');
-    c.font = `bold ${chosen}px ${FONT}`;
-    const half = c.measureText(label).width / 2 + chosen * 0.9;
-    text(c, '>', w / 2 - half, y, chosen, color, 'bold');
-    text(c, '<', w / 2 + half, y, chosen, color, 'bold');
+    const big = readableSize(c, label, chosen, 'bold', w, dpr);
+    text(c, label, w / 2, y, big, color, 'bold');
+    c.font = `bold ${big}px ${FONT}`;
+    const half = c.measureText(label).width / 2 + big * 0.9;
+    text(c, '>', w / 2 - half, y, big, color, 'bold');
+    text(c, '<', w / 2 + half, y, big, color, 'bold');
   });
   text(c, String(selectCount(state)), w * 0.8, h * (top + gap * 1.5), u * (coach ? 12 : 22), COLORS.white, 'bold');
-  if (coach) text(c, COACH_SELECT, w / 2, h * 0.14, u * 3, CORE_COLOR, 'bold');
-  else text(c, SELECT_HELP, w / 2, h * 0.9, u * 2.4, SECONDARY_COLOR);
+  if (coach) readable(c, COACH_SELECT, w / 2, h * 0.14, u * 3, CORE_COLOR, 'bold', w, dpr);
+  else readable(c, touch ? SELECT_HELP_TOUCH : SELECT_HELP, w / 2, h * 0.9, u * 2.4, SECONDARY_COLOR, 'normal', w, dpr);
 }
 
 export function drawEnd(
@@ -178,19 +222,20 @@ export function drawEnd(
   h: number,
   showPrompt = true,
   solo = false,
+  dpr = 1,
 ): void {
   const u = Math.min(w, h * 1.6) / 100;
   const taken = coresTaken(state);
   text(c, `Score ${state.score}`, w / 2, h * 0.25, u * 8, COLORS.player, 'bold');
-  if (solo) text(c, 'Solo game', w / 2, h * 0.33, u * 2.6, COLORS.core, 'bold');
+  if (solo) readable(c, 'Solo game', w / 2, h * 0.33, u * 2.6, COLORS.core, 'bold', w, dpr);
   const lines = [
     `Batteries ${taken}/${state.cores.length}`,
     `Seconds left ${Math.floor(state.timeLeft)}`,
     `Hits taken ${state.hits}`,
   ];
-  lines.forEach((line, i) => text(c, line, w / 2, h * (0.4 + i * 0.1), u * 3.4, COLORS.text));
+  lines.forEach((line, i) => readable(c, line, w / 2, h * (0.4 + i * 0.1), u * 3.4, COLORS.text, 'normal', w, dpr));
   if (showPrompt && state.phaseTime >= END_LOCK_SECONDS) {
-    text(c, END_PROMPT, w / 2, h * 0.78, u * 2.6, COLORS.textSoft);
+    readable(c, END_PROMPT, w / 2, h * 0.78, u * 2.6, COLORS.textSoft, 'normal', w, dpr);
   }
 }
 
@@ -325,22 +370,23 @@ export function render(
   options: RenderOptions = {},
 ): void {
   const solo = options.solo === true;
+  const dpr = options.dpr ?? 1;
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
   if (state.phase === 'title') {
-    drawTitle(c, w, h, solo);
+    drawTitle(c, w, h, solo, dpr);
     return;
   }
   if (state.phase === 'select') {
-    drawSelect(c, state, w, h);
+    drawSelect(c, state, w, h, false, dpr, options.touch === true);
     return;
   }
   if (state.phase === 'end' || state.phase === 'naming') {
-    drawEnd(c, state, w, h, state.phase === 'end', solo);
+    drawEnd(c, state, w, h, state.phase === 'end', solo, dpr);
     return;
   }
   const top = options.hud === false ? 0 : hudBand(h);
-  const view = followView(state.map, state.x, state.y, w, h, top, (MIN_PLAYER_CSS_PX * (options.dpr ?? 1)) / PLAYER_SIZE);
+  const view = followView(state.map, state.x, state.y, w, h, top, (MIN_PLAYER_CSS_PX * dpr) / PLAYER_SIZE);
   drawWorld(c, state, view);
   drawDarkness(c, state, view, w, h);
   drawPlayer(c, state, view);

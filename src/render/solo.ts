@@ -214,9 +214,10 @@ export function renderSolo(
   dpr: number,
   word: CallWord | null,
   demo: boolean,
+  touch = false,
 ): void {
   if (state.phase !== 'playing') {
-    render(c, state, w, h, { solo: true, dpr });
+    render(c, state, w, h, { solo: true, dpr, touch });
     return;
   }
   const layout = soloLayout(w, h, dpr, (value, size) => {
@@ -225,7 +226,7 @@ export function renderSolo(
   });
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
-  const drawMap = (bw: number, bh: number): void => render(c, state, bw, bh, { solo: true, hud: false, dpr });
+  const drawMap = (bw: number, bh: number): void => render(c, state, bw, bh, { solo: true, hud: false, dpr, touch });
   if (layout.portrait) inRows(c, layout.map.y, layout.map.width, layout.map.height, drawMap);
   else inBand(c, layout.map.x, layout.map.width, layout.map.height, drawMap);
   drawPanel(c, state, word, demo, layout);

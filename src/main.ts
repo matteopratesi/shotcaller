@@ -45,7 +45,8 @@ const STEADY_CURSOR =
 const STEP_SECONDS = 1 / 60;
 const MAX_STEPS_PER_FRAME = 5;
 const COACH_KEY_WARNING_MS = 3000;
-const CLICK_TO_PLAY = 'Click here to play';
+const TOUCH_SCREEN = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+const CLICK_TO_PLAY = TOUCH_SCREEN ? 'Tap here to play' : 'Click here to play';
 const KEYBOARD_ON_COACH = 'The keyboard is on the coach window: click the player window';
 const TAP_PULSE_STEPS = 6;
 
@@ -308,22 +309,22 @@ function frame(now: number): void {
       now,
     );
     const view = localTracker.view(now);
-    renderSplit(ctx, state, view.trail, w, h, window.devicePixelRatio || 1, (c, bw, bh) => {
+    renderSplit(ctx, state, view.trail, w, h, window.devicePixelRatio || 1, TOUCH_SCREEN, (c, bw, bh) => {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
       if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh, STEADY_CURSOR);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
-      if (sound !== null && state.phase === 'title') drawSoundLine(c, sound.isOn(), bw, bh);
+      if (sound !== null && state.phase === 'title') drawSoundLine(c, sound.isOn(), bw, bh, window.devicePixelRatio || 1);
     });
   } else {
     if (role === 'solo') {
-      renderSolo(ctx, state, w, h, window.devicePixelRatio || 1, wordHold.word, demo.active);
+      renderSolo(ctx, state, w, h, window.devicePixelRatio || 1, wordHold.word, demo.active, TOUCH_SCREEN);
     } else {
-      render(ctx, state, w, h, { dpr: window.devicePixelRatio || 1 });
+      render(ctx, state, w, h, { dpr: window.devicePixelRatio || 1, touch: TOUCH_SCREEN });
       if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
     }
     if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h, STEADY_CURSOR);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
-    if (sound !== null && state.phase === 'title') drawSoundLine(ctx, sound.isOn(), w, h);
+    if (sound !== null && state.phase === 'title') drawSoundLine(ctx, sound.isOn(), w, h, window.devicePixelRatio || 1);
     coachButton?.setVisible(state.phase === 'title');
   }
   const stick = touch?.stick() ?? null;

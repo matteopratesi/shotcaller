@@ -255,3 +255,79 @@ describe('followView', () => {
     expect(view.oy).toBeCloseTo(0, 9);
   });
 });
+
+describe('readable texts on a phone', () => {
+  const w = 1170;
+  const h = 2532;
+  const dpr = 3;
+
+  /** Records every text with the font size it was drawn at; a character is 0.5 em wide. */
+  function sizes(): { c: CanvasRenderingContext2D; drawn: { value: string; size: number }[] } {
+    const drawn: { value: string; size: number }[] = [];
+    let size = 0;
+    const c = new Proxy({} as Record<string, unknown>, {
+      get: (_t, key) => {
+        if (key === 'fillText') return (value: string) => drawn.push({ value, size });
+        if (key === 'measureText') return (value: string) => ({ width: value.length * size * 0.5 });
+        if (key === 'font') return `${size}px x`;
+        return () => ({ addColorStop: () => undefined });
+      },
+      set: (_t, key, value) => {
+        if (key === 'font') size = Number(/(\d+(?:\.\d+)?)px/.exec(String(value))?.[1]);
+        return true;
+      },
+    }) as unknown as CanvasRenderingContext2D;
+    return { c, drawn };
+  }
+
+  function check(drawn: { value: string; size: number }[], skip: string[] = []): void {
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const { value, size } of drawn) {
+      if (skip.includes(value) || /^[0-9<>]+$/.test(value)) continue;
+      const shrunk = value.length * size * 0.5 >= w * 0.92 - 1e-6;
+      expect(size >= 14 * dpr - 1e-9 || shrunk, `${value} at ${size}`).toBe(true);
+    }
+  }
+
+  const base = createState(3);
+  for (const solo of [false, true]) {
+    it(`title (solo ${solo}) and the sound line`, () => {
+      const { c, drawn } = sizes();
+      render(c, base, w, h, { solo, dpr });
+      drawSoundLine(c, true, w, h, dpr);
+      check(drawn, ['SHOTCALLER']);
+    });
+  }
+
+  it('level choice, both wordings', () => {
+    for (const touch of [false, true]) {
+      const { c, drawn } = sizes();
+      render(c, { ...base, phase: 'select' }, w, h, { dpr, touch });
+      check(drawn);
+    }
+  });
+
+  it('end screen', () => {
+    for (const solo of [false, true]) {
+      const { c, drawn } = sizes();
+      render(c, { ...base, phase: 'end', phaseTime: 10 }, w, h, { solo, dpr });
+      check(drawn);
+    }
+  });
+
+  it('is unchanged at dpr 1 on a desktop canvas', () => {
+    const { c, drawn } = sizes();
+    render(c, base, 1920, 1080);
+    expect(Math.min(...drawn.map((d) => d.size))).toBeGreaterThan(14);
+  });
+
+  it('says tap and drag on touch screens, click and arrows otherwise', () => {
+    const touch = recorder();
+    render(touch.c, { ...base, phase: 'select' }, 400, 800, { touch: true });
+    expect(touch.texts).toContain('Drag ↑ ↓: level   Tap: play now');
+    expect(touch.texts).not.toContain(SELECT_HELP);
+    const mouse = recorder();
+    render(mouse.c, { ...base, phase: 'select' }, 400, 800);
+    expect(mouse.texts).toContain(SELECT_HELP);
+  });
+});
