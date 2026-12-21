@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest';
 import {
-  CORE_COUNT,
+  ROUND_MAP_CORE_COUNT,
   CORE_RADIUS,
   DRONE_COUNT,
   DRONE_RADIUS,
@@ -15,7 +15,7 @@ const half = PLAYER_SIZE / 2;
 
 describe('ROUND_MAP', () => {
   it('has the configured number of cores and drones', () => {
-    expect(ROUND_MAP.cores).toHaveLength(CORE_COUNT);
+    expect(ROUND_MAP.cores).toHaveLength(ROUND_MAP_CORE_COUNT);
     expect(ROUND_MAP.dronePaths).toHaveLength(DRONE_COUNT);
   });
 

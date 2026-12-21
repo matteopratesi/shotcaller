@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { LEVELS } from '../game';
 import type { Level, Mode, Score } from './score';
 
 /** Entries shown in a top list. */
@@ -88,8 +89,8 @@ export function formatPoints(value: number): string {
   return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
-/** One board row, for example `#1  LUCA & MARA  3,850  3/3`. */
+/** One board row, for example `#1  LUCA & MARA  3,850  4/4`. */
 export function formatRow(rank: number, s: Score): string {
   const who = s.mode === 'solo' ? s.player : `${s.player} & ${s.coach}`;
-  return `#${rank}  ${who}  ${formatPoints(s.score)}  ${s.cores}/3`;
+  return `#${rank}  ${who}  ${formatPoints(s.score)}  ${s.cores}/${LEVELS[s.level].cores}`;
 }

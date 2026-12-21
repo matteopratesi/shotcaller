@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LEVELS, NO_INPUT, PLAYER_SIZE, coresTaken, squareOverlapsRect, step, type GameMap, type GameState, type InputState } from '../game';
+import { LEVELS, NO_INPUT, generateMap, startRoundOn, type LevelId, PLAYER_SIZE, coresTaken, squareOverlapsRect, step, type GameMap, type GameState, type InputState } from '../game';
 import { botStep, createBotMemory, inputFor } from './bot';
 import { FLIP_SECONDS, MIN_WORD_SECONDS, type CallWord } from './caller';
 import { oppositeOf, unitOf } from './legs';
@@ -211,7 +211,21 @@ export function playBot(start: GameState, index: number): BotReport {
   }
   return { cores: coresTaken(state), hits: state.hits, longestStill: still.longest(), ended: state.phase !== 'playing' };
 }
+/** Minimum seconds left when the bot has taken every battery for a seed to be verified. */
+export const VERIFY_SPARE_SECONDS = 10;
 
+/** Whether the bot, starting at once on a fresh round of the generated map, takes every battery with no hit and time to spare. */
+export function botVerifies(level: LevelId, generatorSeed: number): boolean {
+  let state = startRoundOn(generateMap(LEVELS[level], generatorSeed), level);
+  let memory = createBotMemory();
+  const maxSteps = Math.ceil(LEVELS[level].roundSeconds / DT);
+  for (let i = 0; i < maxSteps && state.phase === 'playing'; i++) {
+    const bot = botStep(memory, state, DT);
+    memory = bot.memory;
+    state = step(state, bot.input, DT);
+  }
+  return coresTaken(state) === state.cores.length && state.hits === 0 && state.timeLeft >= VERIFY_SPARE_SECONDS;
+}
 
 /** Number of maps per level: 20 in `npm test`, `SOAK_GAMES` (1 to `SOAK_GAMES`) when the variable is set. */
 export function mapCount(): number {

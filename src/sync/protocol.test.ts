@@ -6,7 +6,7 @@ import { CHANNEL_NAME, PROTOCOL_VERSION, parseMessage, parseState, toWireState, 
 function snapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     type: 'snapshot',
-    version: 2,
+    version: 3,
     sender: 'abc',
     seq: 7,
     state: toWireState(startRound('normal', 1)),
@@ -40,9 +40,9 @@ describe('parseMessage: valid messages', () => {
   });
 
   it('accepts a request', () => {
-    expect(parseMessage({ type: 'request', version: 2, sender: 'c1' })).toEqual({
+    expect(parseMessage({ type: 'request', version: 3, sender: 'c1' })).toEqual({
       type: 'request',
-      version: 2,
+      version: 3,
       sender: 'c1',
     });
   });
@@ -63,8 +63,8 @@ describe('parseMessage: invalid shapes', () => {
   it('rejects unknown type or version', () => {
     expect(parseMessage(snapshot({ type: 'other' }))).toBeNull();
     expect(parseMessage(snapshot({ version: 1 }))).toBeNull();
-    expect(parseMessage(snapshot({ version: 3 }))).toBeNull();
-    expect(parseMessage({ version: 2, sender: 'a' })).toBeNull();
+    expect(parseMessage(snapshot({ version: 4 }))).toBeNull();
+    expect(parseMessage({ version: 3, sender: 'a' })).toBeNull();
   });
 
   it('rejects missing fields', () => {
@@ -90,7 +90,7 @@ describe('parseMessage: invalid shapes', () => {
     expect((parseMessage(withState({ phase: 'naming' })) as SnapshotMessage).state.phase).toBe('naming');
     expect(parseMessage(withState({ x: '10' }))).toBeNull();
     expect(parseMessage(withState({ released: 1 }))).toBeNull();
-    expect(parseMessage(withState({ cores: [1, 0, 1] }))).toBeNull();
+    expect(parseMessage(withState({ cores: startRound('normal', 1).cores.map((c) => (c ? 1 : 0)) }))).toBeNull();
     expect(parseMessage(withState({ cores: 'abc' }))).toBeNull();
     expect(parseMessage(withState({ drones: [null, null, null] }))).toBeNull();
   });
@@ -185,10 +185,10 @@ describe('parseMessage: hostile objects', () => {
   });
 });
 
-describe('protocol version 2', () => {
-  it('uses the v2 channel and version', () => {
-    expect(CHANNEL_NAME).toBe('shotcaller-v2');
-    expect(PROTOCOL_VERSION).toBe(2);
+describe('protocol version 3', () => {
+  it('uses the v3 channel and version', () => {
+    expect(CHANNEL_NAME).toBe('shotcaller-v3');
+    expect(PROTOCOL_VERSION).toBe(3);
   });
 
   it('round-trips a real state of every level and rebuilds the same map', () => {
@@ -222,8 +222,8 @@ describe('protocol version 2', () => {
     expect(parseMessage(snapshot({ state: { ...hard, hits: 40 } }))).not.toBeNull();
     expect(parseMessage(snapshot({ state: { ...hard, drones: hard.drones.slice(1) } }))).toBeNull();
     expect(parseMessage(snapshot({ state: { ...hard, drones: [...hard.drones, hard.drones[0]] } }))).toBeNull();
-    expect(parseMessage(snapshot({ state: { ...hard, cores: [false, false] } }))).toBeNull();
-    expect(parseMessage(snapshot({ state: { ...hard, cores: [false, false, false, false] } }))).toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, cores: hard.cores.slice(1) } }))).toBeNull();
+    expect(parseMessage(snapshot({ state: { ...hard, cores: [...hard.cores, false] } }))).toBeNull();
     const far = hard.drones.map((d, i) => (i === 0 ? { ...d, target: mapFor('hard', 9).dronePaths[0]!.length } : d));
     expect(parseMessage(snapshot({ state: { ...hard, drones: far } }))).toBeNull();
     expect(parseMessage(snapshot({ state: { ...hard, x: 1601 } }))).toBeNull();

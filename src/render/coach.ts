@@ -64,7 +64,7 @@ function drawLightOutline(c: CanvasRenderingContext2D, state: GameState, view: V
 
 function drawCoachHud(c: CanvasRenderingContext2D, state: GameState, w: number, h: number): void {
   drawHudBand(c, state, w, h, [
-    { value: `Cores ${coresTaken(state)}/${state.cores.length}`, color: COLORS.core },
+    { value: `Batteries ${coresTaken(state)}/${state.cores.length}`, color: COLORS.core },
     { value: `Score ${state.score}`, color: COLORS.player },
   ]);
 }

@@ -10,9 +10,9 @@ Method: [METHODOLOGY.md](METHODOLOGY.md). How it was built with Junie: [AI_SHOWC
 ## How to play
 
 One player moves in the dark and sees only a circle of light. The other sees the whole map in the coach window and can only talk.
-Take 3 cores before the time runs out (75 seconds, 90 at Easy) and avoid the patrol drones.
+Guide the little robot to the batteries before the time runs out (3 at Easy up to 6 at Death mode; 90 seconds, 75 at Normal), and avoid the bugs on patrol.
 Use the arrow keys, the gamepad d-pad or a dragged finger. **M** turns the sound off.
-Press an arrow key on the title screen to open the level choice. Each drone hit costs 5 seconds (at Death mode one hit ends the round).
+Press an arrow key on the title screen to open the level choice. Each bug hit costs 5 seconds (at Death mode one hit ends the round).
 After the round, press an arrow key again (or wait) to return to the title, where the level is back to Normal; a key held from the previous game never starts anything.
 
 ## At the booth
@@ -48,12 +48,16 @@ After the round, press an arrow key again (or wait) to return to the title, wher
 
 ## Levels
 
-| Level | Light radius | Drones | Drone speed | Time | Max hits |
-| --- | --- | --- | --- | --- | --- |
-| Easy | 160 | 2 | 110 | 90 s | no limit |
-| Normal | 130 | 3 | 140 | 75 s | no limit |
-| Hard | 110 | 4 | 170 | 75 s | no limit |
-| Death mode | 95 | 4 | 190 | 75 s | 1 |
+| Level | Batteries | Grid | Light radius | Bugs | Bug speed | Time | Max hits |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Easy | 3 | 8×4 | 160 | 2 | 110 | 90 s | no limit |
+| Normal | 4 | 8×4 | 130 | 3 | 140 | 75 s | no limit |
+| Hard | 5 | 10×5 | 110 | 5 | 170 | 90 s | no limit |
+| Death mode | 6 | 10×6 | 95 | 6 | 190 | 90 s | 1 |
+
+At Hard and Death mode every map is one the bot has finished without a hit, so every map can be won.
+
+This version starts a new leaderboard (`shotcaller-scores-v3`); older scores stay in the browser but are not shown.
 
 Light radius and speed are in map units (the map is 1600×900; the player moves at 240 per second). Below the limit a hit costs 5 seconds; at Death mode one hit closes the round.
 
@@ -73,20 +77,22 @@ The role is chosen by the URL: `index.html?role=player|coach|split|solo|board`. 
 
 Arrow keys go only to the window that has the keyboard focus and are never forwarded. A player window without focus shows "Click here to play"; a coach window that receives an arrow key says that the keyboard is on the coach window.
 
-The windows must belong to the same browser (same profile): `BroadcastChannel` does not cross browsers or private windows. Keep the player window visible, because browsers pause animation in hidden tabs, which stops the game and the snapshots.
+The windows must belong to the same browser (same profile): `BroadcastChannel` does not cross browsers or private windows. They must also run the same version of the game: after an update, reload every window, because a coach left on the older version keeps waiting and does not follow the new player. Keep the player window visible, because browsers pause animation in hidden tabs, which stops the game and the snapshots.
 
 ## Accessibility
 
-- Texts have a contrast of at least 4.5:1 on the background; walls, drones, cores and the player have at least 3:1. The tests check this.
-- Drones, cores and the player are also told apart by shape: a red disc with a dark X, a diamond, a square.
+- Texts have a contrast of at least 4.5:1 on the background; walls, bugs, batteries and the robot have at least 3:1. The tests check this.
+- The robot, the bugs and the batteries are also told apart by shape: a square robot with a visor, a round bug with six legs, an upright battery.
 - The player never blinks: while invulnerable it is semi-transparent with an outline.
 - With the system "reduce motion" preference, the naming cursor does not blink.
 
 ## Sound
 
-The sounds are synthesized in the browser: there are no audio files. They play when a core is taken, on a hit, on each tick of the level-choice countdown, when the level changes, when a round starts, and when a round ends, won or out of time. They play only in the window that plays, and never during the demo. **M** turns them on and off (not while the names are being typed). The sound starts after the first key press, click or tap: browsers do not let a gamepad button start it. The choice stays in the browser.
+The sounds are synthesized in the browser: there are no audio files. They play when a battery is taken, on a hit, on each tick of the level-choice countdown, when the level changes, when a round starts, and when a round ends, won or out of time. They play only in the window that plays, and never during the demo. **M** turns them on and off (not while the names are being typed). The sound starts after the first key press, click or tap: browsers do not let a gamepad button start it. The choice stays in the browser.
 
 ## Development
+
+In the code the batteries are called cores and the bugs drones.
 
 ```sh
 npm ci
@@ -100,7 +106,7 @@ npm run soak
 npm run build
 ```
 
-`npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level with the bot alone and on 20 maps per level for each style of fake player, and takes about 1.5 minutes (76 s measured). It sets an environment variable, so it needs a POSIX shell.
+`npm test` includes 5 bot games played with the pure `step`; `npm run soak` also runs the checks on 200 generated maps per level with the bot alone and on 20 maps per level for each style of fake player, and takes about 2.5 minutes (153 s measured). It sets an environment variable, so it needs a POSIX shell.
 
 Pull requests run typecheck, tests and build (`CI`).
 
@@ -119,6 +125,6 @@ Details: [AI_SHOWCASE.md](AI_SHOWCASE.md).
 
 ## License
 
-Apache-2.0, see [LICENSE](LICENSE).
+Copyright 2026 Matteo Pratesi. Apache-2.0, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 Shotcaller is an independent entry to the Cloud9 x JetBrains "Sky's The Limit" hackathon. It is not affiliated with, endorsed or sponsored by Cloud9 or JetBrains.

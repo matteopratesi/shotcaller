@@ -11,9 +11,9 @@ import {
 } from '../game';
 
 /** Versioned channel name: bump the suffix when the message format changes. */
-export const CHANNEL_NAME = 'shotcaller-v2';
+export const CHANNEL_NAME = 'shotcaller-v3';
 /** Protocol version carried by every message. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 /** Game steps (of 1/60 s) between two snapshots: 30 snapshots per second. */
 export const SNAPSHOT_EVERY_STEPS = 2;
 /** Milliseconds without snapshots after which the coach shows "waiting". */

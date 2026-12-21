@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { LEVEL_IDS, LEVELS } from './levels';
+
 /** Map width in world units. */
 export const MAP_WIDTH = 1600;
 /** Map height in world units. */
@@ -18,8 +20,10 @@ export const DRONE_COUNT = 3;
 export const DRONE_SPEED = 140;
 /** Drone radius in world units. */
 export const DRONE_RADIUS = 18;
-/** Number of cores to collect (one position per core in the map). */
-export const CORE_COUNT = 3;
+/** Number of cores in the hand-made map (one position per core). */
+export const ROUND_MAP_CORE_COUNT = 3;
+/** Most cores any level asks for; used to validate scores and snapshots. */
+export const MAX_CORE_COUNT = Math.max(...LEVEL_IDS.map((id) => LEVELS[id].cores));
 /** Core radius in world units. */
 export const CORE_RADIUS = 14;
 /** Seconds removed from the timer when a drone hits the player. */

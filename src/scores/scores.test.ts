@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { LEVEL_IDS } from '../game';
 import {
   MAX_SCORES,
-  LEGACY_SCORES_KEY,
   SCORES_KEY,
   addScore,
   cleanName,
@@ -99,7 +98,11 @@ describe('parseScore', () => {
   });
 
   it('rejects out-of-range numbers and bad days', () => {
-    expect(parseScore(make({ cores: 4 }))).toBeNull();
+    expect(parseScore(make({ cores: 7 }))).toBeNull();
+    expect(parseScore(make({ level: 'easy', cores: 4 }))).toBeNull();
+    expect(parseScore(make({ level: 'normal', cores: 4 }))).not.toBeNull();
+    expect(parseScore(make({ level: 'death', cores: 6, hits: 1 }))).not.toBeNull();
+    expect(parseScore(make({ level: 'death', cores: 7, hits: 1 }))).toBeNull();
     expect(parseScore(make({ secondsLeft: 76 }))).toBeNull();
     expect(parseScore(make({ day: '2026-13-01' }))).toBeNull();
     expect(parseScore(make({ day: '19/12/2026' }))).toBeNull();
@@ -335,8 +338,8 @@ describe('formatting', () => {
   it('formats points and rows', () => {
     expect(formatPoints(3850)).toBe('3,850');
     expect(formatPoints(50)).toBe('50');
-    expect(formatRow(1, make())).toBe('#1  LUCA & MARA  3,850  3/3');
-    expect(formatRow(2, make({ mode: 'solo', coach: '' }))).toBe('#2  LUCA  3,850  3/3');
+    expect(formatRow(1, make({ level: 'easy' }))).toBe('#1  LUCA & MARA  3,850  3/3');
+    expect(formatRow(2, make({ mode: 'solo', coach: '', level: 'death', hits: 1, cores: 5 }))).toBe('#2  LUCA  3,850  5/6');
   });
 
   it('gives the local day', () => {
@@ -344,38 +347,21 @@ describe('formatting', () => {
   });
 });
 
-describe('legacy v1 archive', () => {
+describe('older archives', () => {
   const old = make({ id: 'old1' });
-  const withV1 = () => {
+
+  it('does not read v1 or v2, and leaves them untouched', () => {
     const storage = fakeStorage();
-    storage.data.set(LEGACY_SCORES_KEY, JSON.stringify([old]));
-    return storage;
-  };
-
-  it('reads v1 when v2 does not exist', () => {
-    expect(loadScores(withV1())).toEqual([old]);
-  });
-
-  it('keeps v1 untouched and copies old and new into v2 on addScore', () => {
-    const storage = withV1();
-    const before = storage.data.get(LEGACY_SCORES_KEY);
-    const added = make({ id: 'new1', score: 100 });
-    addScore(storage, added);
-    expect(storage.data.get(LEGACY_SCORES_KEY)).toBe(before);
-    const v2 = JSON.parse(storage.data.get(SCORES_KEY) ?? '[]') as Score[];
-    expect(v2.map((s) => s.id).sort()).toEqual(['new1', 'old1']);
-  });
-
-  it('counts only v2 when both exist', () => {
-    const storage = withV1();
-    const mine = make({ id: 'v2only' });
-    storage.data.set(SCORES_KEY, JSON.stringify([mine]));
-    expect(loadScores(storage)).toEqual([mine]);
-  });
-
-  it('returns empty for an empty v2 even if v1 has scores', () => {
-    const storage = withV1();
-    storage.data.set(SCORES_KEY, '[]');
+    storage.data.set('shotcaller-scores-v1', JSON.stringify([old]));
+    storage.data.set('shotcaller-scores-v2', JSON.stringify([old]));
     expect(loadScores(storage)).toEqual([]);
+    addScore(storage, make({ id: 'new1' }));
+    expect(loadScores(storage).map((s) => s.id)).toEqual(['new1']);
+    expect(storage.data.get('shotcaller-scores-v1')).toBe(JSON.stringify([old]));
+    expect(storage.data.get('shotcaller-scores-v2')).toBe(JSON.stringify([old]));
+  });
+
+  it('uses the v3 key', () => {
+    expect(SCORES_KEY).toBe('shotcaller-scores-v3');
   });
 });
