@@ -100,6 +100,7 @@ function createNameField(): HTMLInputElement {
 function onCanvasTap(): void {
   if (nameField === null || state.phase !== 'naming') return;
   if (namingEntry === null || namingEntry.stage === 'saved') return;
+  nameField.value = namingEntry.text;
   nameField.focus();
 }
 
@@ -165,7 +166,7 @@ const onCoachKey = (e: KeyboardEvent): void => {
 const onNameKey = (e: KeyboardEvent): void => {
   if (namingEntry === null || state.phase !== 'naming') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.target === nameField && e.key !== 'Enter') return;
+  if (e.target === nameField && e.key !== 'Enter' && e.key !== 'Escape') return;
   e.preventDefault();
   namingEntry = namingKey(namingEntry, e.key, e.repeat);
   saveNamesOnce();
