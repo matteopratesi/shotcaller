@@ -114,6 +114,39 @@ function wordColor(word: CallWord): string {
   return word === 'wait' ? COLORS.drone : word === 'go' ? COLORS.core : COLORS.player;
 }
 
+export interface WordBlock {
+  /** Top and bottom of the arrow and word block, in panel pixels. */
+  readonly top: number;
+  readonly bottom: number;
+  /** Shrink factor applied to arrow and word together (1 = full size). */
+  readonly scale: number;
+  /** Top of the "DEMO" line (the panel bottom when the demo is off). */
+  readonly demoTop: number;
+  /** Bottom of the top row (SOLO, time, cores, level). */
+  readonly rowBottom: number;
+}
+
+const WORD_MARGIN = 0.02;
+
+/** Vertical placement of the caller arrow and word in the portrait panel. */
+export function portraitWordBlock(layout: SoloLayout, demo: boolean, hasIcon = true): WordBlock {
+  const { panel, text: t } = layout;
+  const h = panel.height;
+  const rowBottom = h * 0.12 + Math.max(t.label, t.timer, t.cores, t.level) / 2;
+  const natural = (hasIcon ? t.icon * 1.2 : 0) + t.word;
+  if (!demo) {
+    const top = h * 0.5 - natural / 2;
+    return { top, bottom: top + natural, scale: 1, demoTop: h, rowBottom };
+  }
+  const demoTop = h - h * 0.15 - t.demoPrompt - t.demoLabel / 2;
+  const margin = h * WORD_MARGIN;
+  const space = Math.max(0, demoTop - rowBottom - 2 * margin);
+  const scale = natural > space ? space / natural : 1;
+  const block = natural * scale;
+  const top = rowBottom + margin + (space - block) / 2;
+  return { top, bottom: top + block, scale, demoTop, rowBottom };
+}
+
 function drawPortraitPanel(
   c: CanvasRenderingContext2D,
   state: GameState,
@@ -140,15 +173,17 @@ function drawPortraitPanel(
   if (word !== null) {
     const color = wordColor(word);
     const hasIcon = word !== 'go';
-    const block = (hasIcon ? t.icon * 1.2 : 0) + t.word;
-    let y = h * 0.5 - block / 2;
+    const wb = portraitWordBlock(layout, demo, hasIcon);
+    const icon = t.icon * wb.scale;
+    const size = t.word * wb.scale;
+    let y = wb.top;
     if (hasIcon) {
-      y += t.icon * 0.6;
-      if (word === 'wait') drawPause(c, w / 2, y, t.icon, color);
-      else drawArrow(c, word, w / 2, y, t.icon, color);
-      y += t.icon * 0.6;
+      y += icon * 0.6;
+      if (word === 'wait') drawPause(c, w / 2, y, icon, color);
+      else drawArrow(c, word, w / 2, y, icon, color);
+      y += icon * 0.6;
     }
-    text(c, wordLabel(word), w / 2, y + t.word * 0.5, t.word, color, 'bold');
+    text(c, wordLabel(word), w / 2, y + size * 0.5, size, color, 'bold');
   }
 
   if (demo) {

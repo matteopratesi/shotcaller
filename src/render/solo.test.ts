@@ -4,7 +4,7 @@ import { startRound } from '../game';
 import { ROUND_MAP } from '../game';
 import { DEMO_PROMPT } from './caller';
 import { fitView, levelColor, render } from './draw';
-import { PANEL_MAX_SHARE, PANEL_MIN_CSS_PX, PANEL_SHARE, soloLayout } from './solo';
+import { PANEL_MAX_SHARE, PANEL_MIN_CSS_PX, PANEL_SHARE, portraitWordBlock, soloLayout } from './solo';
 
 /** Fake measure: every character is 0.6 em wide. */
 const measure = (value: string, size: number): number => value.length * size * 0.6;
@@ -127,4 +127,30 @@ describe('solo map', () => {
     expect(map?.y).toBeCloseTo(view.oy, 6);
     expect(map?.y).toBeCloseTo(0, 6);
   });
+});
+
+describe('portraitWordBlock', () => {
+  const PHONES: ReadonlyArray<readonly [number, number, number]> = [
+    [390, 844, 3],
+    [320, 568, 2],
+    [430, 932, 3],
+  ];
+  for (const [w, h, dpr] of PHONES) {
+    const layout = soloLayout(w * dpr, h * dpr, dpr, measure);
+    it(`keeps the block between the top row and DEMO at ${w}x${h} dpr ${dpr}`, () => {
+      for (const icon of [true, false]) {
+        const b = portraitWordBlock(layout, true, icon);
+        expect(b.top).toBeGreaterThan(b.rowBottom);
+        expect(b.bottom).toBeLessThan(b.demoTop);
+      }
+    });
+    it(`leaves the block as before without the demo at ${w}x${h} dpr ${dpr}`, () => {
+      const t = layout.text;
+      const natural = t.icon * 1.2 + t.word;
+      const b = portraitWordBlock(layout, false);
+      expect(b.scale).toBe(1);
+      expect(b.top).toBeCloseTo(layout.panel.height * 0.5 - natural / 2, 9);
+      expect(b.bottom).toBeCloseTo(layout.panel.height * 0.5 + natural / 2, 9);
+    });
+  }
 });
