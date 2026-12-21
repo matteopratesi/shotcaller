@@ -121,7 +121,7 @@ export function readableSize(
   return natural > w * FIT_SHARE ? (min * w * FIT_SHARE) / natural : min;
 }
 
-function readable(
+export function readable(
   c: CanvasRenderingContext2D,
   value: string,
   x: number,

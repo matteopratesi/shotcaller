@@ -31,6 +31,17 @@ export function typedChar(key: string): string | null {
   return /^[A-Z0-9 -]$/.test(upper) ? upper : null;
 }
 
+/** Text typed in the phone keyboard field: allowed characters only, in capitals, cut to the maximum length. */
+export function namingText(state: NamingState, value: string): NamingState {
+  if (state.stage === 'saved') return state;
+  const kept = Array.from(value)
+    .map(typedChar)
+    .filter((ch): ch is string => ch !== null)
+    .join('')
+    .slice(0, MAX_NAME_LENGTH);
+  return { ...state, text: kept, idle: 0 };
+}
+
 /** Closes the current field with `name` and moves on; saves after the last one. */
 function commit(state: NamingState, name: string): NamingState {
   if (state.stage === 'player') {
