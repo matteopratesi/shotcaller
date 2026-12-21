@@ -42,7 +42,7 @@ ${lines(found.death)}
 };
 `;
     const name = 'node:fs';
-    const fs = (await import(/* @vite-ignore */ name)) as { writeFileSync(path: string, data: string): void };
-    fs.writeFileSync(new URL('../game/verifiedSeeds.ts', import.meta.url).pathname, text);
+    const fs = (await import(/* @vite-ignore */ name)) as { writeFileSync(path: string | URL, data: string): void };
+    fs.writeFileSync(new URL('../game/verifiedSeeds.ts', import.meta.url), text);
   });
 });
