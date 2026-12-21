@@ -28,11 +28,12 @@ export function renderSplit(
   trail: readonly Vec[],
   w: number,
   h: number,
+  dpr = 1,
   onLeft?: (c: CanvasRenderingContext2D, w: number, h: number) => void,
 ): void {
   const half = Math.floor(w / 2);
   inBand(c, 0, half, h, (bw, bh) => {
-    render(c, state, bw, bh);
+    render(c, state, bw, bh, { dpr });
     onLeft?.(c, bw, bh);
   });
   inBand(c, half, w - half, h, (bw, bh) => renderCoach(c, state, trail, bw, bh));

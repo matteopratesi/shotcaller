@@ -308,7 +308,7 @@ function frame(now: number): void {
       now,
     );
     const view = localTracker.view(now);
-    renderSplit(ctx, state, view.trail, w, h, (c, bw, bh) => {
+    renderSplit(ctx, state, view.trail, w, h, window.devicePixelRatio || 1, (c, bw, bh) => {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
       if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh, STEADY_CURSOR);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
@@ -318,7 +318,7 @@ function frame(now: number): void {
     if (role === 'solo') {
       renderSolo(ctx, state, w, h, window.devicePixelRatio || 1, wordHold.word, demo.active);
     } else {
-      render(ctx, state, w, h);
+      render(ctx, state, w, h, { dpr: window.devicePixelRatio || 1 });
       if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
     }
     if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h, STEADY_CURSOR);

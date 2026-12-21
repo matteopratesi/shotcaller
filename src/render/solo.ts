@@ -145,7 +145,7 @@ export function renderSolo(
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
   inBand(c, layout.map.x, layout.map.width, layout.map.height, (bw, bh) =>
-    render(c, state, bw, bh, { solo: true, hud: false }),
+    render(c, state, bw, bh, { solo: true, hud: false, dpr }),
   );
   drawPanel(c, state, word, demo, layout);
 }

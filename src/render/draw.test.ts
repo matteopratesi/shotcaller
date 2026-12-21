@@ -17,10 +17,10 @@ vi.mock('./sprites', async (importOriginal) => {
     },
   };
 });
-import { ROUND_MAP, createState } from '../game';
+import { PLAYER_SIZE, ROUND_MAP, createState } from '../game';
 import { renderCoach } from './coach';
 import { drawNaming } from './naming';
-import { COACH_SELECT, SELECT_HELP, TITLE_PROMPT, drawSoundLine, fitView, hudBand, drawPlayer, bugAngle, drawWorld, hudLayout, render, selectCount } from './draw';
+import { COACH_SELECT, SELECT_HELP, TITLE_PROMPT, drawSoundLine, fitView, followView, MIN_PLAYER_CSS_PX, hudBand, drawPlayer, bugAngle, drawWorld, hudLayout, render, selectCount } from './draw';
 
 /** A canvas context that records the text drawn on it. */
 function recorder(): { c: CanvasRenderingContext2D; texts: string[] } {
@@ -211,5 +211,47 @@ describe('drawSoundLine', () => {
     const off = recorder();
     drawSoundLine(off.c, false, 1000, 600);
     expect(off.texts).toEqual(['Sound off · M']);
+  });
+});
+
+describe('followView', () => {
+  const map = ROUND_MAP;
+  const minScale = (dpr: number): number => (MIN_PLAYER_CSS_PX * dpr) / PLAYER_SIZE;
+
+  it('equals fitView on desktop screens', () => {
+    for (const [w, h] of [[1920, 1080], [1280, 720]] as const) {
+      const top = hudBand(h);
+      expect(followView(map, map.width / 2, map.height / 2, w, h, top, minScale(1))).toEqual(fitView(map, w, h, top));
+      expect(followView(map, 10, 10, w, h, top, minScale(1))).toEqual(fitView(map, w, h, top));
+    }
+  });
+
+  it('keeps the robot at 20 CSS pixels on a 390x844 phone at dpr 3', () => {
+    const w = 390 * 3;
+    const h = 844 * 3;
+    const view = followView(map, map.width / 2, map.height / 2, w, h, hudBand(h), minScale(3));
+    expect(view.scale).toBeCloseTo(minScale(3), 9);
+    expect((PLAYER_SIZE * view.scale) / 3).toBeCloseTo(20, 9);
+    expect(view.ox + (map.width / 2) * view.scale).toBeCloseTo(w / 2, 6);
+  });
+
+  it('stops at the map edges near a corner', () => {
+    const w = map.width * minScale(3) * 0.4;
+    const h = map.height * minScale(3) * 0.4;
+    const view = followView(map, 0, 0, w, h, 0, minScale(3));
+    expect(view.ox).toBeCloseTo(0, 9);
+    expect(view.oy).toBeCloseTo(0, 9);
+    const far = followView(map, map.width, map.height, w, h, 0, minScale(3));
+    expect(far.ox).toBeCloseTo(w - map.width * far.scale, 9);
+    expect(far.oy).toBeCloseTo(h - map.height * far.scale, 9);
+  });
+
+  it('centers the map on the axis where it fits', () => {
+    const w = map.width * 2;
+    const h = map.height / 2;
+    const view = followView(map, 10, 10, w, h, 0, 1);
+    expect(view.scale).toBe(1);
+    expect(view.ox).toBeCloseTo((w - map.width) / 2, 9);
+    expect(view.oy).toBeCloseTo(0, 9);
   });
 });

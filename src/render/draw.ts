@@ -43,6 +43,32 @@ export function fitView(map: GameMap, w: number, h: number, top = 0): View {
   return { scale, ox: (w - map.width * scale) / 2, oy: top + (room - map.height * scale) / 2 };
 }
 
+/** The robot is never smaller than this on screen, in CSS pixels. */
+export const MIN_PLAYER_CSS_PX = 20;
+
+/** One axis of `followView`: the map centered if it fits, else the player centered and clamped to the map edges. */
+function followAxis(mapSize: number, pos: number, scale: number, start: number, room: number): number {
+  const size = mapSize * scale;
+  if (size <= room) return start + (room - size) / 2;
+  const offset = room / 2 - pos * scale;
+  return start + Math.min(0, Math.max(room - size, offset));
+}
+
+/**
+ * Like `fitView`, but when the scale that fits the whole map is under `minScale` it uses `minScale`
+ * and follows the player at (x, y), stopping at the map edges.
+ */
+export function followView(map: GameMap, x: number, y: number, w: number, h: number, top: number, minScale: number): View {
+  const fit = fitView(map, w, h, top);
+  if (fit.scale >= minScale) return fit;
+  const room = h - top;
+  return {
+    scale: minScale,
+    ox: followAxis(map.width, x, minScale, 0, w),
+    oy: followAxis(map.height, y, minScale, top, room),
+  };
+}
+
 /** Where the HUD text goes inside the band, and how big. Every line sits inside `[0, band]`. */
 export function hudLayout(w: number, h: number): {
   readonly band: number;
@@ -77,6 +103,8 @@ export interface RenderOptions {
   readonly solo?: boolean;
   /** False leaves the timer and the cores off the map (the solo panel shows them). */
   readonly hud?: boolean;
+  /** Canvas pixels per CSS pixel (default 1). */
+  readonly dpr?: number;
 }
 
 export const TITLE_PROMPT = 'Arrow keys, d-pad or tap to start';
@@ -311,7 +339,8 @@ export function render(
     drawEnd(c, state, w, h, state.phase === 'end', solo);
     return;
   }
-  const view = fitView(state.map, w, h, options.hud === false ? 0 : hudBand(h));
+  const top = options.hud === false ? 0 : hudBand(h);
+  const view = followView(state.map, state.x, state.y, w, h, top, (MIN_PLAYER_CSS_PX * (options.dpr ?? 1)) / PLAYER_SIZE);
   drawWorld(c, state, view);
   drawDarkness(c, state, view, w, h);
   drawPlayer(c, state, view);
