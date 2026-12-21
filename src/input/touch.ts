@@ -54,7 +54,11 @@ interface Touch {
   maxMove: number;
 }
 
-export function createTouchInput(target: EventTarget, now: () => number = () => performance.now()): TouchInput {
+export function createTouchInput(
+  target: EventTarget,
+  now: () => number = () => performance.now(),
+  onTap: (() => void) | null = null,
+): TouchInput {
   let touch: Touch | null = null;
   let tap = false;
 
@@ -80,7 +84,10 @@ export function createTouchInput(target: EventTarget, now: () => number = () => 
     if (!accepts(e) || touch === null || e.pointerId !== touch.id) return;
     e.preventDefault();
     if (e.type === 'pointerup') touch.maxMove = Math.max(touch.maxMove, Math.hypot(e.clientX - touch.ox, e.clientY - touch.oy));
-    if (e.type === 'pointerup' && now() - touch.start < TAP_MS && touch.maxMove < DEAD_ZONE_PX) tap = true;
+    if (e.type === 'pointerup' && now() - touch.start < TAP_MS && touch.maxMove < DEAD_ZONE_PX) {
+      tap = true;
+      onTap?.();
+    }
     touch = null;
   };
 

@@ -44,7 +44,7 @@ After the round, press an arrow key again (or wait) to return to the title, wher
 
 - **Keyboard:** the arrow keys. In the names screen, Enter confirms and Esc skips.
 - **Gamepad:** the d-pad or the left stick moves. `A` counts as an arrow key on the title, in the level choice and at the end of a game; in the names screen `A` confirms and `B` skips.
-- **Touch:** put a finger down and drag to move. Outside the game a tap counts as an arrow key, and in the names screen it confirms. The mouse does not move. On a phone the player view follows the robot instead of showing the whole map, and in portrait the caller panel of solo and the coach view of split sit below the map.
+- **Touch:** put a finger down and drag to move. Outside the game a tap counts as an arrow key, and in the names screen it opens the phone keyboard (Done confirms). The mouse does not move. On a phone the player view follows the robot instead of showing the whole map, and in portrait the caller panel of solo and the coach view of split sit below the map.
 
 ## Levels
 

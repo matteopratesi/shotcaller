@@ -6,6 +6,7 @@ import {
   createNaming,
   namingFinished,
   namingKey,
+  namingText,
   tickNaming,
   typedChar,
   type NamingState,
@@ -141,5 +142,27 @@ describe('repeated keys', () => {
     expect(namingKey(state, 'Escape', true).stage).toBe('player');
     expect(namingKey(state, 'B', true).text).toBe('AB');
     expect(namingKey(state, 'Backspace', true).text).toBe('');
+  });
+});
+
+describe('namingText', () => {
+  it('uppercases and keeps only allowed characters', () => {
+    expect(namingText(createNaming('duo'), 'ab c-9').text).toBe('AB C-9');
+    expect(namingText(createNaming('duo'), 'a!b?é_c').text).toBe('ABC');
+  });
+
+  it('cuts to 10 characters', () => {
+    expect(namingText(createNaming('duo'), 'abcdefghijklmn').text).toBe('ABCDEFGHIJ');
+  });
+
+  it('resets the idle time', () => {
+    const state = tickNaming(createNaming('duo'), 5);
+    expect(namingText(state, 'x').idle).toBe(0);
+  });
+
+  it('does nothing once saved', () => {
+    const saved = namingKey(createNaming('solo'), 'Enter');
+    expect(saved.stage).toBe('saved');
+    expect(namingText(saved, 'abc')).toBe(saved);
   });
 });

@@ -20,6 +20,7 @@ import {
   localDay,
   namingFinished,
   namingKey,
+  namingText,
   placeToday,
   tickNaming,
   type Mode,
@@ -70,11 +71,44 @@ function openTransport(): Transport | null {
   }
 }
 
+function createNameField(): HTMLInputElement {
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.setAttribute('autocapitalize', 'characters');
+  field.setAttribute('autocomplete', 'off');
+  field.setAttribute('autocorrect', 'off');
+  field.setAttribute('spellcheck', 'false');
+  field.setAttribute('enterkeyhint', 'done');
+  field.setAttribute('aria-label', 'Name');
+  field.maxLength = 10;
+  Object.assign(field.style, {
+    position: 'fixed',
+    top: '0',
+    left: '0',
+    width: '1px',
+    height: '1px',
+    opacity: '0',
+    fontSize: '16px',
+    border: '0',
+    padding: '0',
+  });
+  document.body.appendChild(field);
+  return field;
+}
+
+/** A tap on the names screen opens the phone keyboard; focus() must run inside the pointer event. */
+function onCanvasTap(): void {
+  if (nameField === null || state.phase !== 'naming') return;
+  if (namingEntry === null || namingEntry.stage === 'saved') return;
+  nameField.focus();
+}
+
 const windowId = createWindowId();
 const keyboard = role === 'coach' || role === 'board' ? null : createKeyboardInput();
 const playsLocally = role === 'player' || role === 'split' || role === 'solo';
 const gamepad = playsLocally && !soak ? createGamepadInput() : null;
-const touch = playsLocally && !soak ? createTouchInput(canvas) : null;
+const nameField: HTMLInputElement | null = TOUCH_SCREEN && playsLocally && !soak ? createNameField() : null;
+const touch = playsLocally && !soak ? createTouchInput(canvas, undefined, onCanvasTap) : null;
 const storage = browserStorage();
 const sound: Sound | null = playsLocally && !soak ? createSound() : null;
 sound?.setOn(loadSoundOn(storage));
@@ -131,9 +165,16 @@ const onCoachKey = (e: KeyboardEvent): void => {
 const onNameKey = (e: KeyboardEvent): void => {
   if (namingEntry === null || state.phase !== 'naming') return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target === nameField && e.key !== 'Enter') return;
   e.preventDefault();
   namingEntry = namingKey(namingEntry, e.key, e.repeat);
   saveNamesOnce();
+  syncNameField();
+};
+const onNameInput = (): void => {
+  if (nameField === null || namingEntry === null || state.phase !== 'naming') return;
+  namingEntry = namingText(namingEntry, nameField.value);
+  nameField.value = namingEntry.text;
 };
 const onUnlock = (): void => sound?.unlock();
 const onSoundKey = (e: KeyboardEvent): void => {
@@ -150,6 +191,7 @@ if (sound !== null) {
   window.addEventListener('keydown', onSoundKey);
 }
 if (keyboard !== null && !soak) window.addEventListener('keydown', onNameKey);
+nameField?.addEventListener('input', onNameInput);
 window.addEventListener('focus', onFocus);
 window.addEventListener('blur', onBlur);
 if (role === 'coach') window.addEventListener('keydown', onCoachKey);
@@ -183,7 +225,19 @@ function resetToTitle(): void {
   namingSaved = false;
   namingStored = false;
   placeText = null;
+  syncNameField();
   coachKeyWarningUntil = 0;
+}
+
+/** Keeps the hidden field in step with the names: cleared while typing the coach, closed when done. */
+let fieldKey = '';
+function syncNameField(): void {
+  if (nameField === null) return;
+  const key = state.phase === 'naming' && namingEntry !== null && namingEntry.stage !== 'saved' ? namingEntry.stage : '';
+  if (key === fieldKey) return;
+  fieldKey = key;
+  nameField.value = '';
+  if (key === '') nameField.blur();
 }
 
 /** Writes the score once, as soon as the names are complete. */
@@ -207,6 +261,7 @@ function saveNamesOnce(): void {
     at: now,
   });
   namingStored = saved !== null;
+  syncNameField();
   if (saved === null) return;
   const place = placeToday(saved, id, day);
   if (place !== null) placeText = `#${place} today`;
@@ -228,7 +283,7 @@ function takeActions(): void {
   const action = gamepad?.takeAction() ?? null;
   if (action !== null) sound?.unlock();
   if (state.phase === 'naming' && namingEntry !== null) {
-    if (tap || action === 'confirm') namingEntry = namingKey(namingEntry, 'Enter', false);
+    if ((tap && nameField === null) || action === 'confirm') namingEntry = namingKey(namingEntry, 'Enter', false);
     else if (action === 'skip') namingEntry = namingKey(namingEntry, 'Escape', false);
     else return;
     saveNamesOnce();
@@ -311,7 +366,7 @@ function frame(now: number): void {
     const view = localTracker.view(now);
     renderSplit(ctx, state, view.trail, w, h, window.devicePixelRatio || 1, TOUCH_SCREEN, (c, bw, bh) => {
       if (demo.active && state.phase === 'playing') drawDemoOverlay(c, bw, bh);
-      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh, STEADY_CURSOR);
+      if (namingEntry !== null && state.phase === 'naming') drawNaming(c, namingEntry, placeText, namingStored, bw, bh, STEADY_CURSOR, TOUCH_SCREEN, window.devicePixelRatio || 1);
       if (!focused) drawNotice(c, CLICK_TO_PLAY, bw, bh);
       if (sound !== null && state.phase === 'title') drawSoundLine(c, sound.isOn(), bw, bh, window.devicePixelRatio || 1);
     });
@@ -322,11 +377,12 @@ function frame(now: number): void {
       render(ctx, state, w, h, { dpr: window.devicePixelRatio || 1, touch: TOUCH_SCREEN });
       if (demo.active && state.phase === 'playing') drawDemoOverlay(ctx, w, h);
     }
-    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h, STEADY_CURSOR);
+    if (namingEntry !== null && state.phase === 'naming') drawNaming(ctx, namingEntry, placeText, namingStored, w, h, STEADY_CURSOR, TOUCH_SCREEN, window.devicePixelRatio || 1);
     if (!focused) drawNotice(ctx, CLICK_TO_PLAY, w, h);
     if (sound !== null && state.phase === 'title') drawSoundLine(ctx, sound.isOn(), w, h, window.devicePixelRatio || 1);
     coachButton?.setVisible(state.phase === 'title');
   }
+  syncNameField();
   const stick = touch?.stick() ?? null;
   if (stick !== null) drawStick(ctx, stick, window.devicePixelRatio || 1);
   frameMeter.add(performance.now() - workStart);
@@ -344,6 +400,8 @@ function dispose(): void {
   coachLink?.dispose();
   coachButton?.dispose();
   soakPanel?.dispose();
+  nameField?.removeEventListener('input', onNameInput);
+  nameField?.remove();
   window.removeEventListener('resize', resize);
   window.removeEventListener('focus', onFocus);
   window.removeEventListener('blur', onBlur);
