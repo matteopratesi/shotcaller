@@ -77,7 +77,7 @@ The role is chosen by the URL: `index.html?role=player|coach|split|solo|board`. 
 
 Arrow keys go only to the window that has the keyboard focus and are never forwarded. A player window without focus shows "Click here to play"; a coach window that receives an arrow key says that the keyboard is on the coach window.
 
-The windows must belong to the same browser (same profile): `BroadcastChannel` does not cross browsers or private windows. Keep the player window visible, because browsers pause animation in hidden tabs, which stops the game and the snapshots.
+The windows must belong to the same browser (same profile): `BroadcastChannel` does not cross browsers or private windows. They must also run the same version of the game: after an update, reload every window, because a coach left on the older version keeps waiting and does not follow the new player. Keep the player window visible, because browsers pause animation in hidden tabs, which stops the game and the snapshots.
 
 ## Accessibility
 
