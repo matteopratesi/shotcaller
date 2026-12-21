@@ -23,7 +23,9 @@ describe('soloLayout', () => {
     describe(`${name} window`, () => {
       const layout = soloLayout(w, h, dpr, measure);
 
-      it('fills the width with the map and the panel, without overlap', () => {
+      // The side panel is for landscape; portrait is covered by its own describe below.
+      const side = h > w ? (): void => undefined : it;
+      side('fills the width with the map and the panel, without overlap', () => {
         expect(layout.map.x).toBe(0);
         expect(layout.panel.x).toBeCloseTo(layout.map.x + layout.map.width, 9);
         expect(layout.panel.x + layout.panel.width).toBeCloseTo(w, 9);
@@ -31,7 +33,7 @@ describe('soloLayout', () => {
         expect(layout.panel.height).toBe(h);
       });
 
-      it('keeps the panel at 22% of the width and at least 220 CSS px, but never over half the width', () => {
+      side('keeps the panel at 22% of the width and at least 220 CSS px, but never over half the width', () => {
         expect(layout.panel.width).toBeGreaterThanOrEqual(Math.min(PANEL_MIN_CSS_PX * dpr, w * PANEL_MAX_SHARE) - 1e-9);
         expect(layout.panel.width).toBeGreaterThanOrEqual(w * PANEL_SHARE - 1e-9);
         expect(layout.panel.width).toBeLessThanOrEqual(w * PANEL_MAX_SHARE + 1e-9);
@@ -60,6 +62,39 @@ describe('soloLayout', () => {
 
   it('is exactly 22% on a wide window', () => {
     expect(soloLayout(1920, 600, 1, measure).panel.width).toBeCloseTo(422.4, 6);
+  });
+});
+
+describe('soloLayout in portrait', () => {
+  const w = 1170;
+  const h = 2532;
+  const layout = soloLayout(w, h, 3, measure);
+
+  it('puts the map on top at full width and the panel below, 30% high', () => {
+    expect(layout.portrait).toBe(true);
+    expect(layout.map).toEqual({ x: 0, y: 0, width: w, height: h - h * 0.3 });
+    expect(layout.panel.x).toBe(0);
+    expect(layout.panel.width).toBe(w);
+    expect(layout.panel.height).toBeCloseTo(h * 0.3, 9);
+    expect(layout.panel.y).toBeCloseTo(layout.map.height, 9);
+  });
+
+  it('keeps every text inside the width', () => {
+    const t = layout.text;
+    for (const [value, size] of [['SOLO', t.label], ['88', t.timer], ['10/10', t.cores], ['DEATH MODE', t.level]] as const) {
+      expect(measure(value, size)).toBeLessThanOrEqual(w / 4);
+    }
+    for (const [value, size] of [['RIGHT', t.word], [DEMO_PROMPT, t.demoPrompt]] as const) {
+      expect(measure(value, size)).toBeLessThanOrEqual(w * 0.9 + 1e-9);
+    }
+    expect(t.icon).toBeLessThanOrEqual(w);
+  });
+
+  it('keeps the side panel in landscape', () => {
+    const l = soloLayout(1920, 600, 1, measure);
+    expect(l.portrait).toBe(false);
+    expect(l.panel.width).toBeCloseTo(422.4, 6);
+    expect(l.map.height).toBe(600);
   });
 });
 

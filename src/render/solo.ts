@@ -4,7 +4,7 @@ import { LEVELS, LEVEL_IDS, coresTaken, type GameState } from '../game';
 import type { CallWord } from '../bot';
 import { DEMO_LABEL, DEMO_PROMPT, drawArrow, drawPause, wordLabel } from './caller';
 import { DARK, drawLevelName, render, text } from './draw';
-import { inBand } from './split';
+import { inBand, inRows } from './split';
 
 /** Share of the window width taken by the solo panel. */
 export const PANEL_SHARE = 0.22;
@@ -37,10 +37,15 @@ export interface PanelText {
 }
 
 export interface SoloLayout {
+  /** True when the canvas is taller than wide: the panel is a band below the map. */
+  readonly portrait: boolean;
   readonly map: Box;
   readonly panel: Box;
   readonly text: PanelText;
 }
+
+/** Share of the canvas height taken by the panel in portrait. */
+export const PORTRAIT_PANEL_SHARE = 0.3;
 
 /** Width of `value` set at `size` pixels. */
 export type Measure = (value: string, size: number) => number;
@@ -50,6 +55,7 @@ export type Measure = (value: string, size: number) => number;
  * fixed panel on the right, and sizes the panel's text so every line fits its width.
  */
 export function soloLayout(w: number, h: number, dpr: number, measure: Measure): SoloLayout {
+  if (h > w) return portraitLayout(w, h, measure);
   const panelWidth = Math.min(w * PANEL_MAX_SHARE, Math.max(w * PANEL_SHARE, PANEL_MIN_CSS_PX * dpr));
   const mapWidth = w - panelWidth;
   const room = panelWidth * TEXT_MAX_SHARE;
@@ -62,6 +68,7 @@ export function soloLayout(w: number, h: number, dpr: number, measure: Measure):
   const unit = panelWidth * k;
   const word = fit(LONGEST_WORD, unit * 0.16);
   return {
+    portrait: false,
     map: { x: 0, y: 0, width: mapWidth, height: h },
     panel: { x: mapWidth, y: 0, width: panelWidth, height: h },
     text: {
@@ -77,8 +84,78 @@ export function soloLayout(w: number, h: number, dpr: number, measure: Measure):
   };
 }
 
+function portraitLayout(w: number, h: number, measure: Measure): SoloLayout {
+  const panelHeight = h * PORTRAIT_PANEL_SHARE;
+  const room = w * TEXT_MAX_SHARE;
+  const cell = (w / 4) * TEXT_MAX_SHARE;
+  const fit = (value: string, size: number, max: number): number => {
+    const natural = measure(value, size);
+    return natural > max ? (size * max) / natural : size;
+  };
+  const ph = panelHeight;
+  return {
+    portrait: true,
+    map: { x: 0, y: 0, width: w, height: h - panelHeight },
+    panel: { x: 0, y: h - panelHeight, width: w, height: panelHeight },
+    text: {
+      label: fit(SOLO_LABEL, ph * 0.09, cell),
+      timer: fit('88', ph * 0.14, cell),
+      cores: fit('10/10', ph * 0.1, cell),
+      level: fit(LONGEST_LEVEL, ph * 0.09, cell),
+      word: fit(LONGEST_WORD, ph * 0.22, room),
+      icon: Math.min(ph * 0.3, room),
+      demoLabel: fit(DEMO_LABEL, ph * 0.1, room),
+      demoPrompt: fit(DEMO_PROMPT, ph * 0.07, room),
+    },
+  };
+}
+
 function wordColor(word: CallWord): string {
   return word === 'wait' ? COLORS.drone : word === 'go' ? COLORS.core : COLORS.player;
+}
+
+function drawPortraitPanel(
+  c: CanvasRenderingContext2D,
+  state: GameState,
+  word: CallWord | null,
+  demo: boolean,
+  layout: SoloLayout,
+): void {
+  const { panel, text: t } = layout;
+  const w = panel.width;
+  const h = panel.height;
+  c.save();
+  c.translate(panel.x, panel.y);
+  c.fillStyle = DARK;
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = COLORS.wall;
+  c.fillRect(0, 0, w, Math.max(1, Math.round(w / 220)));
+
+  const rowY = h * 0.12;
+  text(c, SOLO_LABEL, w * 0.125, rowY, t.label, COLORS.textSoft, 'bold');
+  text(c, String(Math.ceil(state.timeLeft)), w * 0.375, rowY, t.timer, COLORS.white, 'bold');
+  text(c, `${coresTaken(state)}/${state.cores.length}`, w * 0.625, rowY, t.cores, COLORS.core, 'bold');
+  drawLevelName(c, state, w * 0.875, rowY, t.level);
+
+  if (word !== null) {
+    const color = wordColor(word);
+    const hasIcon = word !== 'go';
+    const block = (hasIcon ? t.icon * 1.2 : 0) + t.word;
+    let y = h * 0.5 - block / 2;
+    if (hasIcon) {
+      y += t.icon * 0.6;
+      if (word === 'wait') drawPause(c, w / 2, y, t.icon, color);
+      else drawArrow(c, word, w / 2, y, t.icon, color);
+      y += t.icon * 0.6;
+    }
+    text(c, wordLabel(word), w / 2, y + t.word * 0.5, t.word, color, 'bold');
+  }
+
+  if (demo) {
+    text(c, DEMO_LABEL, w / 2, h - h * 0.15 - t.demoPrompt, t.demoLabel, COLORS.drone, 'bold');
+    text(c, DEMO_PROMPT, w / 2, h - h * 0.07, t.demoPrompt, COLORS.white, 'bold');
+  }
+  c.restore();
 }
 
 function drawPanel(
@@ -89,6 +166,10 @@ function drawPanel(
   layout: SoloLayout,
 ): void {
   const { panel, text: t } = layout;
+  if (layout.portrait) {
+    drawPortraitPanel(c, state, word, demo, layout);
+    return;
+  }
   const cx = panel.x + panel.width / 2;
   const h = panel.height;
   c.fillStyle = DARK;
@@ -135,7 +216,7 @@ export function renderSolo(
   demo: boolean,
 ): void {
   if (state.phase !== 'playing') {
-    render(c, state, w, h, { solo: true });
+    render(c, state, w, h, { solo: true, dpr });
     return;
   }
   const layout = soloLayout(w, h, dpr, (value, size) => {
@@ -144,8 +225,8 @@ export function renderSolo(
   });
   c.fillStyle = DARK;
   c.fillRect(0, 0, w, h);
-  inBand(c, layout.map.x, layout.map.width, layout.map.height, (bw, bh) =>
-    render(c, state, bw, bh, { solo: true, hud: false, dpr }),
-  );
+  const drawMap = (bw: number, bh: number): void => render(c, state, bw, bh, { solo: true, hud: false, dpr });
+  if (layout.portrait) inRows(c, layout.map.y, layout.map.width, layout.map.height, drawMap);
+  else inBand(c, layout.map.x, layout.map.width, layout.map.height, drawMap);
   drawPanel(c, state, word, demo, layout);
 }
