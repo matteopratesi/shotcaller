@@ -114,7 +114,7 @@ The static build is written to `dist/` (`npm run preview` serves it).
 
 ## How it was built
 
-Junie wrote all the code, tests and documentation in this repository, from written task specs. I chose the idea, decided the open design questions and approved every merge.
+Junie wrote all the code and tests and most of the documentation in this repository, from written task specs. I chose the idea, decided the open design questions and approved every merge.
 The project is a WebStorm project, with the shared settings in `.idea`.
 Junie ran from the command line.
 Details: [AI_SHOWCASE.md](AI_SHOWCASE.md).
