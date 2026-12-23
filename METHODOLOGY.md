@@ -29,4 +29,4 @@ Shotcaller is an asymmetric cooperative game for two. The player, a little robot
 
 ## How it was verified so far
 
-There are 384 automatic tests, plus the durability tests. The build passes, and The game was tried in the browser, in Chrome and in Firefox. No playtest with people was done.
+There are 423 automatic tests, plus the durability tests. The game was tried in Chrome and in Firefox. I also played it with another person: we finished Death mode on the first try, so the levels were made harder, with more batteries and bigger mazes. It has not been tried at a real booth yet.

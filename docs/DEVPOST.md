@@ -16,9 +16,9 @@ How the game answers the brief is in [METHODOLOGY.md](https://github.com/matteop
 
 ## How I built it
 
-Junie wrote all the code, tests and documentation in this repository, from written task specs. I chose the idea, decided the open design questions and approved every merge. Every task was checked before its pull request: typecheck, tests and build, a run in the browser for anything visible, and from phase 3A on a soak run with the bot. Each pull request got an automated review, and Junie fixed the valid findings before the merge.
+Junie wrote all the code and tests and most of the documentation in this repository, from written task specs. I chose the idea, decided the open design questions and approved every merge. Every task was checked before its pull request: typecheck, tests and build, a run in the browser for anything visible, and from phase 3A on a soak run with the bot. Each pull request got an automated review, and Junie fixed the valid findings before the merge.
 
-It took 30 Junie tasks, 103 commits and 7 pull requests, from 17 to 20 December 2026, for 25.94 dollars of JetBrains AI credits. The project is a WebStorm project, and Junie ran from the command line. The details are in [AI_SHOWCASE.md](https://github.com/matteopratesi/shotcaller/blob/main/AI_SHOWCASE.md).
+It took 43 Junie tasks, 129 commits and 11 pull requests, from 17 to 21 December 2026, for 28.89 dollars of JetBrains AI credits. The project is a WebStorm project, and Junie ran from the command line. The details are in [AI_SHOWCASE.md](https://github.com/matteopratesi/shotcaller/blob/main/AI_SHOWCASE.md).
 
 ## Challenges I ran into
 
@@ -28,17 +28,17 @@ It took 30 Junie tasks, 103 commits and 7 pull requests, from 17 to 20 December 
 
 ## Accomplishments that I'm proud of
 
-- 384 automatic tests, plus durability tests on 200 generated maps per level.
+- 423 automatic tests, plus durability tests on 200 generated maps per level.
 - A booth that needs no reset between players: the title comes back clean, and the demo starts after 20 seconds.
 - Everything runs in the browser with no server, and the leaderboard is saved in the browser.
 - Contrasts checked by the tests, shapes besides colors, the player never blinks.
 
 ## What I learned
 
-A precise spec makes Junie fast and cheap: 28 of 30 tasks cost less than 1.70 dollars each. The two most expensive tasks were about the automatic caller: one tuned it by trial and error, one rewrote it. The automated review of each pull request found real problems, and Junie fixed them before the merge.
+A precise spec makes Junie fast and cheap: 41 of 43 tasks cost less than 1.70 dollars each. The two most expensive tasks were about the automatic caller: one tuned it by trial and error, one rewrote it. The automated review of each pull request found real problems, and Junie fixed them before the merge.
 
 ## What's next for Shotcaller
 
-A phone version: the player on one phone and the coach on another, connected over Bluetooth.
+Two phones, one for the player and one for the coach. Today it plays on a phone, but both windows must be in the same browser.
 
 Built with: TypeScript, Canvas 2D, Web Audio, BroadcastChannel, Vite, Vitest, GitHub Actions, GitHub Pages, Junie, WebStorm.
